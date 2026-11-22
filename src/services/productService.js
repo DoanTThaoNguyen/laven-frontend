@@ -1,6 +1,17 @@
 // [TV1] Sản phẩm công khai (không cần đăng nhập): UC01, UC02
 import http, { USE_MOCK } from '../api/http.js';
 
+const pendingImages = new Map();
+
+export function getProductImages(id) {
+  if (!pendingImages.has(id)) {
+    const request = http.get(`/api/public/products/${encodeURIComponent(id)}/images`)
+      .finally(() => pendingImages.delete(id));
+    pendingImages.set(id, request);
+  }
+  return pendingImages.get(id);
+}
+
 function presentProduct(product) {
   if (!product) return product;
   return {
@@ -36,7 +47,7 @@ export async function getProduct(id) {
   if (USE_MOCK) return presentProduct(await http.get(path));
 
   const [product, variants, stocks, images] = await Promise.all([
-    http.get(path), http.get(path + '/variants'), http.get(path + '/stocks'), http.get(path + '/images'),
+    http.get(path), http.get(path + '/variants'), http.get(path + '/stocks'), getProductImages(id),
   ]);
   const colorsByVariant = new Map();
   const colors = new Map();

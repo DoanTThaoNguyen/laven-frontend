@@ -1,8 +1,42 @@
 // [TV1]
+import { useEffect, useRef, useState } from 'react';
 import { Link } from '../router.jsx';
 import { money } from '../utils/format.js';
 import { ProductImage } from './ui.jsx';
 import { Icon } from './Icon.jsx';
+import { getProductImages } from '../services/productService.js';
+import { USE_MOCK } from '../api/http.js';
+
+function CardImage({ product }) {
+  const ref = useRef(null);
+  const [loaded, setLoaded] = useState(null);
+  const { productId } = product;
+  const hasImage = Boolean(product.imageUrl || (product.images ?? product.imageUrls)?.length);
+
+  useEffect(() => {
+    if (USE_MOCK || hasImage || !productId) return;
+    let active = true;
+    const load = () => {
+      getProductImages(productId).then((images) => {
+        if (active) setLoaded({ productId, images });
+      }).catch(() => { /* Keep the product illustration if images are unavailable. */ });
+    };
+    if (typeof IntersectionObserver === 'undefined') {
+      load();
+      return () => { active = false; };
+    }
+    const observer = new IntersectionObserver(([entry]) => {
+      if (!entry.isIntersecting) return;
+      observer.disconnect();
+      load();
+    }, { rootMargin: '240px' });
+    observer.observe(ref.current);
+    return () => { active = false; observer.disconnect(); };
+  }, [productId, hasImage]);
+
+  const imageProduct = !hasImage && loaded?.productId === productId ? { ...product, images: loaded.images } : product;
+  return <div className="pcard-media" ref={ref}><ProductImage product={imageProduct} /></div>;
+}
 
 export default function ProductCard({ p }) {
   const pct = p.discount > 0 ? Math.round((p.discount / p.salePrice) * 100) : 0;
@@ -10,7 +44,7 @@ export default function ProductCard({ p }) {
   return (
     <Link className="pcard" to={`/products/${p.productId}`}>
       <div className="pcard-img">
-        <ProductImage product={p} />
+        <CardImage product={p} />
         {pct > 0 && <span className="discount-tag">-{pct}%</span>}
         {p.totalStock === 0 && <span className="badge badge-neutral plain" style={{ position: 'absolute', top: 12, right: 12 }}>Hết hàng</span>}
       </div>

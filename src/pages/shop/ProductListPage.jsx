@@ -5,6 +5,7 @@ import ProductCard from '../../components/ProductCard.jsx';
 import CatalogFilterDrawer from './CatalogFilterDrawer.jsx';
 import { useAsync, Empty, ErrorBox, usePaged, Pager } from '../../components/ui.jsx';
 import { getProducts, getCategories, getFilterOptions } from '../../services/productService.js';
+import { resolveCatalogCategory } from '../../utils/catalogCategories.js';
 
 const priceRanges = [
   ['', '', 'Tất cả mức giá'],
@@ -70,7 +71,7 @@ function createFilter(id, label, entries) {
 }
 
 const categorySuggestions = {
-  CAT001: [
+  vali: [
     { label: 'Vali khóa khung', type: 'khoa-khung', match: /\b(khoa khung|frame)\b/ },
     { label: 'Vali kéo nhựa dẻo', type: 'nhua-deo', match: /\b(nhua deo|nhua pp|nhua curv|polypropylene)\b/ },
     { label: 'Vali kéo nhựa cứng', type: 'nhua-cung', match: /\b(nhua cung|nhua pc|nhua abs|polycarbonate)\b/ },
@@ -79,7 +80,7 @@ const categorySuggestions = {
     { label: 'Vali theo bộ', type: 'vali-theo-bo', match: /\b(combo|theo bo|luggage set|bo vali|set vali)\b/ },
     { label: 'Vali kéo trẻ em', type: 'vali-tre-em', match: /\b(tre em|thieu nhi|kids?|junior)\b/ },
   ],
-  CAT002: [
+  'tui-xach': [
     { label: 'Túi đeo chéo', type: 'deo-cheo', match: /\b(cross[ -]?body|messenger|sling|deo cheo)\b/ },
     { label: 'Túi tote', type: 'tote', match: /\btote\b/ },
     { label: 'Túi laptop', type: 'laptop', match: /\blaptop\b/ },
@@ -87,7 +88,7 @@ const categorySuggestions = {
     { label: 'Túi đeo vai', type: 'deo-vai', match: /\b(shoulder|hobo|deo vai)\b/ },
     { label: 'Túi bao tử', type: 'bao-tu', match: /\b(belt bag|hip|waist bag|bao tu)\b/ },
   ],
-  CAT003: [
+  balo: [
     { label: 'Balo laptop', type: 'balo-laptop', match: /\b(laptop|notebook|guardit|borealis|router|ecodiver)\b/ },
     { label: 'Balo học sinh', type: 'balo-hoc-sinh', match: /\b(hoc sinh|di hoc|school|heritage|settlement|classic xl)\b/ },
     { label: 'Balo du lịch - dã ngoại', type: 'balo-du-lich', match: /\b(du lich|da ngoai|travel|hiking|ecodiver)\b/, qualifies: (product) => product.variants?.some((variant) => Number(variant.capacity) >= 28) },
@@ -115,13 +116,13 @@ export default function ProductListPage({ query }) {
   const categories = useAsync(getCategories, []);
   const options = useAsync(getFilterOptions, []);
   const [showFilter, setShowFilter] = useState(false);
-  const currentCategory = categories.data?.find((category) => category.categoryId === query.category);
-  const suggestions = categorySuggestions[query.category] ?? [];
+  const { name: categoryName, group } = resolveCatalogCategory(query.category, categories.data ?? []);
+  const suggestions = categorySuggestions[group] ?? [];
   const selectedType = suggestions.find((item) => item.type && item.type === type);
   const visibleProducts = byType(products.data, selectedType);
   const paged = usePaged(visibleProducts, 12, JSON.stringify(query));
   const title = query.keyword ? `Kết quả cho “${query.keyword}”`
-    : currentCategory?.categoryName || (query.onSale ? 'Sản phẩm đang khuyến mãi' : 'Tất cả sản phẩm');
+    : categoryName || (query.onSale ? 'Sản phẩm đang khuyến mãi' : 'Tất cả sản phẩm');
   const priceKey = `${query.minPrice ?? ''}:${query.maxPrice ?? ''}`;
   const currentPrice = priceRanges.find(([min, max]) => `${min}:${max}` === priceKey);
   const choices = (values) => (values ?? []).map((value) => [value, value]);
@@ -163,18 +164,18 @@ export default function ProductListPage({ query }) {
   return (
     <div className="container page retail-catalog">
       <div className="breadcrumb">
-        <Link to="/">Trang chủ</Link> <Icon name="chevronRight" size={14} /> <span>{currentCategory?.categoryName || 'Sản phẩm'}</span>
+        <Link to="/">Trang chủ</Link> <Icon name="chevronRight" size={14} /> <span>{categoryName || 'Sản phẩm'}</span>
       </div>
       <div className="catalog-heading">
         <div className="catalog-title-row">
           <h1 className="page-title">{title}</h1>
           <span role="status">{products.loading ? 'Đang tìm sản phẩm…' : `${visibleProducts?.length ?? 0} sản phẩm`}</span>
         </div>
-        {currentCategory && suggestions.length > 0 && (
-          <nav className="catalog-tabs" aria-label={`Nhóm ${currentCategory.categoryName.toLocaleLowerCase('vi')}`}>
+        {categoryName && suggestions.length > 0 && (
+          <nav className="catalog-tabs" aria-label={`Nhóm ${categoryName.toLocaleLowerCase('vi')}`}>
             <Link to={suggestionLink({ type: '', size: '' })}
               aria-current={!selectedType && !query.size ? 'page' : undefined}>
-              Tất cả {currentCategory.categoryName.toLocaleLowerCase('vi')}
+              Tất cả {categoryName.toLocaleLowerCase('vi')}
             </Link>
             {suggestions.map((item) => (
               <Link key={item.type} to={suggestionLink({ type: item.type, size: '' })}

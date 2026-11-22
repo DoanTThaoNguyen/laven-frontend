@@ -6,9 +6,9 @@ import { useAsync, ErrorBox } from '../../components/ui.jsx';
 import { getProducts, getFilterOptions } from '../../services/productService.js';
 
 const categories = [
-  { id: 'CAT001', name: 'Vali kéo', type: 'Vali', description: 'Xách tay và ký gửi', color: '#b49670' },
-  { id: 'CAT002', name: 'Túi xách', type: 'Túi xách', description: 'Đi làm và đi chơi', color: '#785a45' },
-  { id: 'CAT003', name: 'Balo', type: 'Balo', description: 'Laptop và du lịch', color: '#203755' },
+  { id: 'vali', name: 'Vali kéo', type: 'Vali', description: 'Xách tay và ký gửi', color: '#b49670' },
+  { id: 'tui-xach', name: 'Túi xách', type: 'Túi xách', description: 'Đi làm và đi chơi', color: '#785a45' },
+  { id: 'balo', name: 'Balo', type: 'Balo', description: 'Laptop và du lịch', color: '#203755' },
 ];
 
 const benefits = [
@@ -48,7 +48,7 @@ export default function HomePage() {
           <div className="store-hero-copy">
             <h1>Xách vali lên,<br />đi thôi.</h1>
             <p className="store-hero-description">Tìm vali xách tay và ký gửi cho chuyến đi sắp tới.</p>
-            <Link className="btn store-hero-primary" to="/products?category=CAT001">Khám phá vali <Icon name="chevronRight" size={18} /></Link>
+            <Link className="btn store-hero-primary" to="/products?category=vali">Khám phá vali <Icon name="chevronRight" size={18} /></Link>
           </div>
         </section>
         <Link className="campaign-offer" to="/products?onSale=1">

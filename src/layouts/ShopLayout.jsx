@@ -7,6 +7,7 @@ const CHAT = import.meta.glob('../components/ChatWidget.jsx', { eager: true });
 const ChatWidget = CHAT['../components/ChatWidget.jsx']?.default || (() => null);
 import { ROLE, initials } from '../utils/format.js';
 import { USE_MOCK } from '../api/http.js';
+import { resolveCatalogCategory } from '../utils/catalogCategories.js';
 
 /** Chỉ có khi chạy dữ liệu mẫu – nạp động để bản build thật không kèm dữ liệu giả */
 const resetMock = () => import('../mock/store.js').then((m) => m.resetMock());
@@ -70,7 +71,8 @@ function Header() {
   const { path, query } = useLocation();
   const [kw, setKw] = useState(query.keyword || '');
   useEffect(() => { setKw(query.keyword || ''); }, [query.keyword]);
-  const isCat = (id) => path === '/products' && query.category === id;
+  const categoryGroup = resolveCatalogCategory(query.category).group;
+  const isCat = (group) => path === '/products' && categoryGroup === group;
   const allProducts = path === '/products' && !query.category && !query.onSale;
   const promotions = path === '/products' && !query.category && !!query.onSale;
   return (
@@ -96,9 +98,9 @@ function Header() {
       <nav className="nav" aria-label="Danh mục cửa hàng">
         <div className="container">
           <Link to="/products" aria-current={allProducts ? 'page' : undefined}><Icon name="grid" size={17} /> Tất cả sản phẩm</Link>
-          <Link to="/products?category=CAT001" aria-current={isCat('CAT001') ? 'page' : undefined}>Vali</Link>
-          <Link to="/products?category=CAT003" aria-current={isCat('CAT003') ? 'page' : undefined}>Balo</Link>
-          <Link to="/products?category=CAT002" aria-current={isCat('CAT002') ? 'page' : undefined}>Túi xách</Link>
+          <Link to="/products?category=vali" aria-current={isCat('vali') ? 'page' : undefined}>Vali</Link>
+          <Link to="/products?category=balo" aria-current={isCat('balo') ? 'page' : undefined}>Balo</Link>
+          <Link to="/products?category=tui-xach" aria-current={isCat('tui-xach') ? 'page' : undefined}>Túi xách</Link>
           <Link to="/products?onSale=1" className="nav-right" aria-current={promotions ? 'page' : undefined}><Icon name="tag" size={16} /> Ưu đãi</Link>
         </div>
       </nav>
@@ -126,9 +128,9 @@ function Footer() {
           </div>
           <div>
             <h4>Sản phẩm</h4>
-            <Link to="/products?category=CAT001">Vali kéo</Link>
-            <Link to="/products?category=CAT002">Túi xách</Link>
-            <Link to="/products?category=CAT003">Balo</Link>
+            <Link to="/products?category=vali">Vali kéo</Link>
+            <Link to="/products?category=tui-xach">Túi xách</Link>
+            <Link to="/products?category=balo">Balo</Link>
             <Link to="/products?onSale=1">Khuyến mãi</Link>
           </div>
           <div>

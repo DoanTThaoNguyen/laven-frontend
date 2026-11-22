@@ -1,5 +1,6 @@
 // [TV1] Sản phẩm công khai (không cần đăng nhập): UC01, UC02
 import http, { USE_MOCK } from '../api/http.js';
+import { resolveCatalogCategory } from '../utils/catalogCategories.js';
 
 const pendingImages = new Map();
 
@@ -26,13 +27,13 @@ function presentProduct(product) {
 
 /** params: { keyword, category, brand, minPrice, maxPrice, color, size, material, onSale, sort } */
 export async function getProducts(params = {}) {
-  if (USE_MOCK) return (await http.get('/api/public/products', { params })).map(presentProduct);
-
   const { category, color, onSale, sort, ...filters } = params;
-  const products = (await http.get('/api/public/products', {
-    params: { ...filters, categoryId: category, colorId: color },
-  })).map(presentProduct);
-  const matching = onSale ? products.filter(({ discount }) => discount > 0) : products;
+  const categoryIds = category ? resolveCatalogCategory(category, await getCategories()).ids : [undefined];
+  const lists = await Promise.all(categoryIds.map((categoryId) => http.get('/api/public/products', {
+    params: USE_MOCK ? { ...params, category: categoryId } : { ...filters, categoryId, colorId: color },
+  })));
+  const products = lists.flat().map(presentProduct);
+  const matching = onSale && !USE_MOCK ? products.filter(({ discount }) => discount > 0) : products;
   const sorters = {
     price_asc: (a, b) => a.finalPrice - b.finalPrice,
     price_desc: (a, b) => b.finalPrice - a.finalPrice,
@@ -64,7 +65,11 @@ export async function getProduct(id) {
   });
 }
 
-export const getCategories = () => http.get('/api/public/categories');
+let pendingCategories;
+export function getCategories() {
+  pendingCategories ??= http.get('/api/public/categories').finally(() => { pendingCategories = undefined; });
+  return pendingCategories;
+}
 export const getShipCosts = () => http.get('/api/public/ship-costs');
 
 export async function getFilterOptions() {

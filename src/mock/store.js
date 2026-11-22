@@ -35,7 +35,7 @@ export function save() {
 
 export function resetMock() {
   localStorage.removeItem(KEY);
-  localStorage.removeItem('laven_session');
+  localStorage.removeItem('laven_mock_session');
   localStorage.removeItem('laven_guest_cart');
   localStorage.removeItem('laven_chats');
   window.location.hash = '/';
@@ -148,6 +148,14 @@ export function lineInfo(variantId, colorId) {
   };
 }
 
+export function toUserResponse(user) {
+  if (!user) return null;
+  return Object.fromEntries([
+    'userId', 'email', 'phone', 'fullName', 'addressLine', 'ward', 'city', 'role', 'status',
+    'dateOfBirth', 'gender', 'hireDate', 'lockedDate', 'lockedReason', 'pendingLock',
+  ].filter((key) => Object.hasOwn(user, key)).map((key) => [key, user[key]]));
+}
+
 /** Đơn hàng kèm chi tiết, khách, phiếu hủy, phiếu trả */
 export function orderView(order) {
   const details = db.orderDetails
@@ -157,15 +165,15 @@ export function orderView(order) {
   const ret = db.returnRecords.find((r) => r.orderId === order.orderId) || null;
   return {
     ...order,
-    customer: byId.user(order.customerId),
+    customer: toUserResponse(byId.user(order.customerId)),
     details,
     itemCount: details.reduce((s, d) => s + d.quantity, 0),
     orderPromotion: order.orderPromotionId ? byId.promotion(order.orderPromotionId) : null,
     shippingPromotion: order.shippingPromotionId ? byId.promotion(order.shippingPromotionId) : null,
-    confirmedByUser: order.confirmedBy ? byId.user(order.confirmedBy) : null,
+    confirmedByUser: toUserResponse(byId.user(order.confirmedBy)),
     cancellation: cancellation && {
       ...cancellation,
-      cancelledByUser: byId.user(cancellation.cancelledBy),
+      cancelledByUser: toUserResponse(byId.user(cancellation.cancelledBy)),
       compensationPromotion: cancellation.compensationPromotionId ? byId.promotion(cancellation.compensationPromotionId) : null,
     },
     returnRecord: ret && {
@@ -178,7 +186,7 @@ export function orderView(order) {
           received: i.receivedVariantId ? lineInfo(i.receivedVariantId, i.receivedColorId) : null,
         })),
       evidences: db.returnEvidences.filter((e) => e.orderId === order.orderId),
-      receivedByUser: ret.receivedBy ? byId.user(ret.receivedBy) : null,
+      receivedByUser: toUserResponse(byId.user(ret.receivedBy)),
     },
   };
 }

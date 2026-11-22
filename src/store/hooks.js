@@ -26,15 +26,19 @@ export function useAuth() {
 export function useCart() {
   const dispatch = useDispatch();
   const lines = useSelector((s) => s.cart.lines);
+  const loading = useSelector((s) => s.cart.loading);
+  const error = useSelector((s) => s.cart.error);
   const count = useSelector(selectCartCount);
   return useMemo(() => ({
     lines,
+    loading,
+    error,
     count,
     reload: () => dispatch(fetchCart()).unwrap(),
     add: (item) => dispatch(addToCart(item)).unwrap(),
     update: (item) => dispatch(updateCartItem(item)).unwrap(),
     remove: (keys) => dispatch(removeCartItems(keys)).unwrap(),
-  }), [lines, count, dispatch]);
+  }), [lines, count, loading, error, dispatch]);
 }
 
 export function useToast() {

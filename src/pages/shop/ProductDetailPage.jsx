@@ -48,12 +48,18 @@ export default function ProductDetailPage({ params }) {
   }
 
   const specs = [
-    ['Mã sản phẩm', p.productId], ['Thương hiệu', p.brand], ['Xuất xứ', p.origin], ['Chất liệu', p.material],
+    ['Thương hiệu', p.brand], ['Xuất xứ', p.origin], ['Chất liệu', p.material],
     ['Chống nước', p.waterResistance], ['Bánh xe', p.wheel], ['Khóa kéo', p.zipper], ['Bảo hành', p.warranty],
   ].filter(([, v]) => v);
+  const highlights = [
+    ['Kích thước', variant?.size],
+    ['Khối lượng', variant?.weight ? `${variant.weight} kg` : null],
+    ['Dung tích', variant?.capacity ? `${variant.capacity} L` : null],
+    ['Chất liệu', p.material],
+  ].filter(([, value]) => value);
 
   return (
-    <div className="container page">
+    <div className="container page retail-detail">
       <div className="breadcrumb">
         <Link to="/">Trang chủ</Link> <Icon name="chevronRight" size={14} />
         <Link to={`/products?category=${p.categoryId}`}>{p.categoryName}</Link> <Icon name="chevronRight" size={14} />
@@ -61,20 +67,19 @@ export default function ProductDetailPage({ params }) {
       </div>
 
       <div className="pd-layout">
-        <div>
-          <div className="pd-gallery-main"><ProductImage product={p} color={colorId} index={img} /></div>
+        <div className="retail-gallery">
+          <div className="pd-gallery-main"><ProductImage product={p} color={colorId} index={img} priority /></div>
           <div className="pd-thumbs">
-            {Array.from({ length: Math.min(4, Math.max(3, p.imageCount)) }).map((_, i) => (
-              <div key={i} className={`thumb ${img === i ? 'active' : ''}`} onClick={() => setImg(i)}><ProductImage product={p} color={colorId} index={i} /></div>
+            {Array.from({ length: Math.min(4, p.images?.length || p.imageUrls?.length || p.imageCount || 1) }).map((_, i) => (
+              <button type="button" aria-label={`Ảnh sản phẩm ${i + 1}`} aria-pressed={img === i} key={i} className={`thumb ${img === i ? 'active' : ''}`} onClick={() => setImg(i)}><ProductImage product={p} color={colorId} index={i} /></button>
             ))}
           </div>
         </div>
 
-        <div>
+        <section className="retail-buy-panel" aria-label="Thông tin mua hàng">
           <div className="pcard-brand">{p.brand}</div>
           <h1 className="pd-title">{p.displayName}</h1>
           <div className="row small muted wrap">
-            <span>Mã: {p.productId}</span><span>·</span>
             <span>{p.totalStock > 0 ? `Còn ${p.totalStock} sản phẩm` : 'Tạm hết hàng'}</span>
           </div>
 
@@ -82,6 +87,7 @@ export default function ProductDetailPage({ params }) {
             <span className={`now ${p.discount ? '' : 'normal'}`}>{money(p.finalPrice)}</span>
             {p.discount > 0 && <><span className="price-old" style={{ fontSize: 16 }}>{money(p.salePrice)}</span><span className="discount-tag">-{pct}%</span></>}
           </div>
+          {p.discount > 0 && <p className="detail-saving">Tiết kiệm {money(p.discount)}</p>}
           {p.bestPromotion && (
             <div className="alert alert-warning mb-16"><Icon name="tag" size={18} />
               <div><b>{p.bestPromotion.name}</b> – {discountText(p.bestPromotion)}. Áp dụng đến {fmtDate(p.bestPromotion.endDate)}.</div>
@@ -93,7 +99,7 @@ export default function ProductDetailPage({ params }) {
             <div className="chips">
               {p.variants.map((v) => {
                 const has = v.colors.some((c) => c.stock > 0);
-                return <button key={v.variantId} className={`chip ${v.variantId === variantId ? 'active' : ''}`} disabled={!has}
+                return <button type="button" aria-pressed={v.variantId === variantId} key={v.variantId} className={`chip ${v.variantId === variantId ? 'active' : ''}`} disabled={!has}
                   onClick={() => { setVariantId(v.variantId); setColorId((v.colors.find((c) => c.stock > 0) || v.colors[0])?.colorId); setQty(1); }}>{v.size}</button>;
               })}
             </div>
@@ -103,8 +109,8 @@ export default function ProductDetailPage({ params }) {
             <span className="label">Màu sắc: <span className="muted" style={{ fontWeight: 400 }}>{color?.name}</span></span>
             <div className="row wrap" style={{ gap: 10 }}>
               {variant?.colors.map((c) => (
-                <span key={c.colorId} title={`${c.name} – còn ${c.stock}`} className={`swatch ${c.colorId === colorId ? 'active' : ''} ${c.stock === 0 ? 'disabled' : ''}`}
-                  style={{ background: c.colorId, width: 32, height: 32 }} onClick={() => c.stock > 0 && (setColorId(c.colorId), setQty(1))} />
+                <button type="button" aria-label={c.name} aria-pressed={c.colorId === colorId} disabled={c.stock <= 0} key={c.colorId} title={`${c.name} – còn ${c.stock}`} className={`swatch ${c.colorId === colorId ? 'active' : ''} ${c.stock === 0 ? 'disabled' : ''}`}
+                  style={{ background: c.colorId }} onClick={() => { setColorId(c.colorId); setQty(1); setImg(0); }} />
               ))}
             </div>
             <div className="small mt-8">
@@ -123,22 +129,27 @@ export default function ProductDetailPage({ params }) {
                   <span className="small muted">Tối đa {p.maxQuantityPerOrder || 5} sản phẩm mỗi màu/kích thước trong một đơn{inCart > 0 && ` · đã có ${inCart} trong giỏ`}</span>
                 </div>
               </div>
-              <div className="row">
+              <div className="pd-buy">
                 <button className="btn btn-outline btn-lg flex-1" disabled={busy || maxQty === 0} onClick={() => addToCart(false)}><Icon name="bag" size={18} /> Thêm vào giỏ</button>
                 <button className="btn btn-primary btn-lg flex-1" disabled={busy || maxQty === 0} onClick={() => addToCart(true)}>Mua ngay</button>
               </div>
             </>
           )}
 
-          <div className="grid-3 mt-24 small">
+          <div className="detail-assurance grid-3 mt-24 small">
             {[['shield', 'Chính hãng 100%'], ['truck', 'Giao toàn quốc'], ['refresh', 'Trả hàng 7 ngày']].map(([i, t]) => (
               <div key={t} className="row" style={{ gap: 8 }}><span className="usp-icon" style={{ width: 34, height: 34 }}><Icon name={i} size={16} /></span>{t}</div>
             ))}
           </div>
-        </div>
+          <Link to="/policy" className="store-link">Xem chính sách mua hàng <Icon name="chevronRight" size={16} /></Link>
+        </section>
       </div>
 
-      <div className="grid-2 mt-24" style={{ gridTemplateColumns: '1.3fr 1fr', alignItems: 'start' }}>
+      {highlights.length > 0 && <dl className="detail-highlights">
+        {highlights.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
+      </dl>}
+
+      <div className="grid-2 pd-specs mt-24" style={{ alignItems: 'start' }}>
         <div className="card">
           <div className="card-header"><h3>Mô tả sản phẩm</h3></div>
           <div className="card-body">

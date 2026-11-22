@@ -35,8 +35,15 @@ export const updateCartItem = createAsyncThunk('cart/update', async (item, { get
 });
 
 /** keys: ['variantId|colorId', ...] */
-export const removeCartItems = createAsyncThunk('cart/remove', async (keys, { getState }) => {
-  if (isCustomer(getState)) return cartApi.removeItems(keys);
+export const removeCartItems = createAsyncThunk('cart/remove', async (keys, { getState, dispatch }) => {
+  if (isCustomer(getState)) {
+    try {
+      return await cartApi.removeItems(keys);
+    } catch (error) {
+      await dispatch(fetchCart());
+      throw error;
+    }
+  }
   const next = readGuest().filter((i) => !keys.includes(`${i.variantId}|${i.colorId}`));
   writeGuest(next);
   return cartApi.previewCart(next);
@@ -53,17 +60,17 @@ export const mergeGuestCart = createAsyncThunk('cart/merge', async () => {
 
 const cartSlice = createSlice({
   name: 'cart',
-  initialState: { lines: [], loading: false },
+  initialState: { lines: [], loading: false, error: null },
   reducers: {},
   extraReducers: (b) => {
-    b.addCase(fetchCart.pending, (s) => { s.loading = true; });
-    b.addCase(fetchCart.rejected, (s) => { s.loading = false; });
+    b.addCase(fetchCart.pending, (s) => { s.loading = true; s.error = null; });
+    b.addCase(fetchCart.rejected, (s, { error }) => { s.loading = false; s.error = error.message; });
     b.addMatcher(
       isAnyOf(fetchCart.fulfilled, addToCart.fulfilled, updateCartItem.fulfilled, removeCartItems.fulfilled, mergeGuestCart.fulfilled),
-      (s, { payload }) => { s.lines = payload || []; s.loading = false; },
+      (s, { payload }) => { s.lines = payload; s.loading = false; s.error = null; },
     );
     // Đăng xuất → xóa giỏ đang hiển thị (App sẽ nạp lại giỏ Guest)
-    b.addMatcher((a) => a.type === 'auth/logout/fulfilled' || a.type === 'auth/loggedOut', (s) => { s.lines = []; });
+    b.addMatcher((a) => a.type === 'auth/logout/fulfilled' || a.type === 'auth/loggedOut', (s) => { s.lines = []; s.error = null; });
   },
 });
 

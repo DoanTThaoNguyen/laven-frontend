@@ -15,20 +15,22 @@ export default function AccountShell({ children, inAdmin }) {
   const { user } = useAuth();
   if (inAdmin) return <div style={{ maxWidth: 820 }}>{children}</div>;
   return (
-    <div className="container page">
+    <div className="container page retail-account">
+      <div className="breadcrumb"><Link to="/">Trang chủ</Link><Icon name="chevronRight" size={14} /><span>Tài khoản</span></div>
       <div className="account-layout">
-        <aside className="card">
-          <div className="card-body row" style={{ borderBottom: '1px solid var(--border)' }}>
+        <aside className="card account-rail">
+          <div className="card-body row account-profile">
             <span className="avatar accent" style={{ width: 46, height: 46 }}>{initials(user.fullName)}</span>
             <div className="flex-1"><div className="bold">{user.fullName}</div><div className="xs muted">{ROLE[user.role]}</div></div>
           </div>
-          <nav className="side-menu">
-            {MENU.map(([to, icon, label]) => (
-              <Link key={to} to={to} className={path === to || (to === '/account/orders' && path.startsWith(to)) ? 'active' : ''}><Icon name={icon} size={18} /> {label}</Link>
-            ))}
+          <nav className="side-menu" aria-label="Tài khoản">
+            {MENU.map(([to, icon, label]) => {
+              const active = path === to || (to === '/account/orders' && path.startsWith(to + '/'));
+              return <Link key={to} to={to} className={active ? 'active' : ''} aria-current={active ? 'page' : undefined}><Icon name={icon} size={18} /> {label}</Link>;
+            })}
           </nav>
         </aside>
-        <div>{children}</div>
+        <div className="account-workspace">{children}</div>
       </div>
     </div>
   );

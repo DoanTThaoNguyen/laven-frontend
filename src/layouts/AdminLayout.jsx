@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { Link, navigate, useLocation } from '../router.jsx';
 import { Icon } from '../components/Icon.jsx';
 import { useAuth, useToast } from '../store/hooks.js';
@@ -28,14 +29,18 @@ export default function AdminLayout({ title, actions, children }) {
   const { path } = useLocation();
   const { user, isAdmin, logout } = useAuth();
   const toast = useToast();
+  const [navigationOpen, setNavigationOpen] = useState(false);
   const active = (m) => (m.exact ? path === m.to : path === m.to || path.startsWith(m.to + '/'));
   return (
-    <div className="admin">
-      <aside className="admin-side">
-        <Link to="/admin" className="logo">LAVEN<span style={{ color: 'var(--accent)' }}>.</span><small>ADMIN</small></Link>
+    <div className="admin laven-admin">
+      <button className="admin-nav-toggle btn btn-primary" aria-controls="admin-navigation" aria-expanded={navigationOpen} onClick={() => setNavigationOpen(!navigationOpen)}>
+        <Icon name="grid" size={18} /> Menu quản trị
+      </button>
+      <aside id="admin-navigation" className="admin-side" data-open={navigationOpen} aria-label="Điều hướng quản trị">
+        <Link to="/admin" className="logo" onClick={() => setNavigationOpen(false)}>LAVEN<span>.</span><small>QUẢN TRỊ</small></Link>
         {MENU.filter((m) => !m.admin || isAdmin).map((m, i) =>
           m.grp ? <div key={i} className="grp">{m.grp}</div> : (
-            <Link key={m.to} to={m.to} className={active(m) ? 'active' : ''}><Icon name={m.icon} size={18} /> {m.label}</Link>
+            <Link key={m.to} to={m.to} className={active(m) ? 'active' : ''} aria-current={active(m) ? 'page' : undefined} onClick={() => setNavigationOpen(false)}><Icon name={m.icon} size={18} /> {m.label}</Link>
           ))}
         <div className="grp">Khác</div>
         <Link to="/"><Icon name="home" size={18} /> Xem cửa hàng</Link>
@@ -43,21 +48,21 @@ export default function AdminLayout({ title, actions, children }) {
       </aside>
       <div className="admin-main">
         <div className="admin-top">
-          <h2 className="mb-0 flex-1" style={{ fontSize: 19 }}>{title}</h2>
-          {actions}
-          <div className="divider-v" />
-          <Link to="/account/profile" className="row" style={{ gap: 10 }}>
+          <Link to="/account/profile" className="row admin-identity" style={{ gap: 10 }}>
             <span className="avatar">{initials(user?.fullName)}</span>
             <span className="stack-sm" style={{ gap: 0 }}>
               <b className="small">{user?.fullName}</b>
               <span className="xs muted">{ROLE[user?.role]}</span>
             </span>
           </Link>
-          <button className="btn btn-ghost btn-icon" title="Đăng xuất" onClick={async () => { await logout(); toast.info('Đã đăng xuất'); navigate('/login'); }}>
+          <button className="btn btn-ghost btn-icon" aria-label="Đăng xuất" title="Đăng xuất" onClick={async () => { await logout(); toast.info('Đã đăng xuất'); navigate('/login'); }}>
             <Icon name="logout" size={18} />
           </button>
         </div>
-        <div className="admin-content">{children}</div>
+        <main className="admin-content">
+          <header className="admin-page-heading"><h1>{title}</h1>{actions && <div className="admin-page-actions">{actions}</div>}</header>
+          {children}
+        </main>
       </div>
     </div>
   );

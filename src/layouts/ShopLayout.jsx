@@ -27,7 +27,7 @@ function UserMenu() {
   }, []);
   if (!user) {
     return (
-      <button className="header-action" onClick={() => navigate('/login')}>
+      <button className="header-action" aria-label="Đăng nhập" onClick={() => navigate('/login')}>
         <Icon name="user" /> <span>Đăng nhập</span>
       </button>
     );
@@ -35,7 +35,7 @@ function UserMenu() {
   const go = (to) => { setOpen(false); navigate(to); };
   return (
     <div className="dropdown" ref={ref}>
-      <button className="header-action" onClick={() => setOpen(!open)}>
+      <button className="header-action" aria-label="Tài khoản" aria-expanded={open} onClick={() => setOpen(!open)} onKeyDown={(event) => { if (event.key === 'Escape') setOpen(false); }}>
         <span className="avatar" style={{ width: 30, height: 30, fontSize: 12 }}>{initials(user.fullName)}</span>
         <span className="nowrap">{user.fullName.split(' ').slice(-1)[0]}</span>
         <Icon name="chevronDown" size={16} />
@@ -71,33 +71,35 @@ function Header() {
   const [kw, setKw] = useState(query.keyword || '');
   useEffect(() => { setKw(query.keyword || ''); }, [query.keyword]);
   const isCat = (id) => path === '/products' && query.category === id;
+  const allProducts = path === '/products' && !query.category && !query.onSale;
+  const promotions = path === '/products' && !query.category && !!query.onSale;
   return (
     <header className="header">
       <div className="container header-main">
         <Logo />
-        <form className="search" onSubmit={(e) => { e.preventDefault(); navigate('/products' + buildQuery({ keyword: kw })); }}>
-          <input placeholder="Tìm vali, túi xách, balo, thương hiệu…" value={kw} onChange={(e) => setKw(e.target.value)} />
+        <form className="search" role="search" onSubmit={(e) => { e.preventDefault(); navigate('/products' + buildQuery({ keyword: kw.trim() })); }}>
+          <input aria-label="Tìm sản phẩm" type="search" placeholder="Tìm vali, túi xách, balo, thương hiệu…" value={kw} onChange={(e) => setKw(e.target.value)} />
           <button aria-label="Tìm kiếm"><Icon name="search" size={18} /></button>
         </form>
-        <div className="header-actions">
+        <div className="header-actions" role="group" aria-label="Công cụ mua sắm">
+          <Link to="/policy" className="header-action header-support" aria-label="Hỗ trợ mua hàng"><Icon name="phone" /><span>Hỗ trợ</span></Link>
+          <UserMenu />
           {!isStaff && (
-            <button className="header-action" onClick={() => navigate('/cart')}>
+            <button className="header-action" aria-label={`Giỏ hàng, ${count} sản phẩm`} onClick={() => navigate('/cart')}>
               <Icon name="bag" />
               {count > 0 && <span className="cart-count">{count}</span>}
               <span>Giỏ hàng</span>
             </button>
           )}
-          <UserMenu />
         </div>
       </div>
-      <nav className="nav">
+      <nav className="nav" aria-label="Danh mục cửa hàng">
         <div className="container">
-          <Link to="/" className={path === '/' ? 'active' : ''}>Trang chủ</Link>
-          <Link to="/products?category=CAT001" className={isCat('CAT001') ? 'active' : ''}>Vali</Link>
-          <Link to="/products?category=CAT002" className={isCat('CAT002') ? 'active' : ''}>Túi xách</Link>
-          <Link to="/products?category=CAT003" className={isCat('CAT003') ? 'active' : ''}>Balo</Link>
-          <Link to="/products" className={path === '/products' && !query.category && !query.onSale ? 'active' : ''}>Tất cả sản phẩm</Link>
-          <Link to="/products?onSale=1" className={`nav-right ${query.onSale ? 'active' : ''}`}>Đang khuyến mãi</Link>
+          <Link to="/products" aria-current={allProducts ? 'page' : undefined}><Icon name="grid" size={17} /> Tất cả sản phẩm</Link>
+          <Link to="/products?category=CAT001" aria-current={isCat('CAT001') ? 'page' : undefined}>Vali</Link>
+          <Link to="/products?category=CAT003" aria-current={isCat('CAT003') ? 'page' : undefined}>Balo</Link>
+          <Link to="/products?category=CAT002" aria-current={isCat('CAT002') ? 'page' : undefined}>Túi xách</Link>
+          <Link to="/products?onSale=1" className="nav-right" aria-current={promotions ? 'page' : undefined}><Icon name="tag" size={16} /> Ưu đãi</Link>
         </div>
       </nav>
     </header>
@@ -108,6 +110,10 @@ function Footer() {
   return (
     <footer className="footer">
       <div className="container">
+        <div className="footer-help">
+          <div><strong>Cần chọn hành lý phù hợp?</strong><span>Đội ngũ Laven sẵn sàng hỗ trợ.</span></div>
+          <a href="tel:19006868"><Icon name="phone" size={18} /> 1900 6868</a>
+        </div>
         <div className="footer-grid">
           <div>
             <Logo />
@@ -140,7 +146,7 @@ function Footer() {
           </div>
         </div>
         <div className="footer-bottom">
-          <span>© 2026 LAVEN. Đồ án môn Lập trình WWW (Java).</span>
+          <span>© 2026 LAVEN</span>
           <span>Chính hãng · Giao toàn quốc · Trả hàng 7 ngày</span>
         </div>
       </div>
@@ -160,17 +166,21 @@ export function MockRibbon() {
 
 export default function ShopLayout({ children }) {
   return (
-    <>
+    <div className="storefront">
+      <a className="skip-link" href="#store-main" onClick={(event) => {
+        event.preventDefault();
+        document.getElementById('store-main')?.focus();
+      }}>Đến nội dung chính</a>
       <div className="topbar">
         <div className="container">
-          <span>Miễn phí đổi trả lỗi nhà sản xuất trong 7 ngày · Giao hàng toàn quốc</span>
-          <span className="row" style={{ gap: 18 }}><MockRibbon /><Link to="/policy">Chính sách</Link><Link to="/account/orders">Tra cứu đơn</Link></span>
+          <span>Giao hàng toàn quốc · Hỗ trợ trả hàng trong 7 ngày theo chính sách</span>
+          <span className="row topbar-links" style={{ gap: 18 }}><MockRibbon /><Link to="/policy">Chính sách</Link><Link to="/account/orders">Tra cứu đơn</Link></span>
         </div>
       </div>
       <Header />
-      <main>{children}</main>
+      <main id="store-main" tabIndex={-1}>{children}</main>
       <Footer />
       <ChatWidget />
-    </>
+    </div>
   );
 }

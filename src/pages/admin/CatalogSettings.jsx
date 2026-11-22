@@ -35,11 +35,10 @@ export function CategoriesPage() {
       <div className="card">
         {loading ? <Spinner /> : (
           <table className="table">
-            <thead><tr><th>Mã</th><th>Tên loại</th><th>Mô tả</th><th className="right">Chi phí đóng gói</th><th>Trạng thái</th><th /></tr></thead>
+            <thead><tr><th>Tên loại</th><th>Mô tả</th><th className="right">Chi phí đóng gói</th><th>Trạng thái</th><th /></tr></thead>
             <tbody>
               {data.map((c) => (
                 <tr key={c.categoryId}>
-                  <td className="mono">{c.categoryId}</td>
                   <td className="bold">{c.categoryName}</td>
                   <td className="small muted">{c.description}</td>
                   <td className="right">{money(c.packagingCost)}</td>
@@ -69,11 +68,10 @@ export function ShipCostsPage() {
         <div className="toolbar"><input className="input" placeholder="Tìm tỉnh/thành…" value={kw} onChange={(e) => setKw(e.target.value)} /><span className="muted small" style={{ marginLeft: 'auto' }}>{data?.length ?? 0} tỉnh/thành</span></div>
         {loading ? <Spinner /> : (
           <table className="table">
-            <thead><tr><th>Mã</th><th>Tỉnh/Thành phố</th><th className="right">Phí hiện tại</th><th style={{ width: 280 }}>Cập nhật</th></tr></thead>
+            <thead><tr><th>Tỉnh/Thành phố</th><th className="right">Phí hiện tại</th><th style={{ width: 280 }}>Cập nhật</th></tr></thead>
             <tbody>
               {list.map((s) => (
                 <tr key={s.shipCostId}>
-                  <td className="mono">{s.shipCostId}</td>
                   <td className="bold">{s.city}</td>
                   <td className="right">{money(s.priceShip)}</td>
                   <td>

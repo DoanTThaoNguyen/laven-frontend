@@ -1,7 +1,7 @@
 # LAVEN – Frontend (React + Vite)
 
 Giao diện website bán vali, túi xách, balo LAVEN – bài tập lớn môn Lập trình WWW (Java).
-**Giai đoạn hiện tại:** chạy bằng dữ liệu mẫu (`VITE_USE_MOCK=true`), chưa nối backend Spring Boot.
+Frontend có chế độ dữ liệu mẫu và chế độ gọi backend Spring Boot.
 Công nghệ: React 18 + Vite, Redux Toolkit (state), axios (gọi API).
 
 ## Chạy thử
@@ -16,6 +16,14 @@ npm run dev          # mở http://localhost:5173
 
 Trang của TV nào chưa push sẽ hiện **"Trang chưa có giao diện"** – `App.jsx` tự tìm các trang đang có trong `src/pages`, khung chung không có file tạm.
 Khi đã có trang Đăng nhập (TV2) và `VITE_USE_MOCK=true`: có 3 tài khoản mẫu Khách hàng / Nhân viên / Quản trị viên.
+
+### Kết nối backend thật
+
+1. Chạy backend LAVEN với cơ sở dữ liệu đã cấu hình. Kiểm tra `http://localhost:8080/api/public/categories` trả về JSON.
+2. Trong `.env` của frontend, đặt `VITE_USE_MOCK=false` và `VITE_API_URL=http://localhost:8080`.
+3. Khởi động lại `npm run dev`, mở `http://localhost:5173` và đăng nhập bằng tài khoản trong backend. Nếu frontend chạy ở origin khác, thêm đúng origin đó vào `APP_CORS_ORIGINS` của backend.
+
+Luồng đã đối chiếu với API Spring Boot gồm danh mục, chi tiết sản phẩm, giỏ hàng, đặt hàng, đơn của khách và VietQR. API danh sách sản phẩm công khai hiện chỉ trả giá bán, nên frontend chỉ có thể hiện giá khuyến mãi chính xác ở các API có trả dữ liệu giảm giá, như giỏ hàng và xem trước đơn.
 
 ## Phân công giao diện
 

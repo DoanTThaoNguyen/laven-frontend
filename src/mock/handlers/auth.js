@@ -1,13 +1,9 @@
 // Nhóm API Xác thực + Hồ sơ (AuthController, UserController – phần TV2)
 // Endpoint thật ghi ở comment từng hàm. Hiện đang chạy bằng dữ liệu giả lập.
-import { db, save, fail, genId, byId } from '../store.js';
+import { db, save, fail, genId, byId, toUserResponse } from '../store.js';
 import { currentUser } from '../session.js';
 
-/** Giống UserResponse: không có passwordHash */
-export function toUserResponse(u) {
-  const { passwordHash, ...rest } = u;
-  return rest;
-}
+export { toUserResponse };
 
 const GMAIL = /^[A-Za-z0-9._%+-]+@gmail\.com$/;
 

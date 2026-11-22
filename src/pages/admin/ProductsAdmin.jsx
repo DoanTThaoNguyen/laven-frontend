@@ -40,7 +40,7 @@ export function AdminProductsPage({ query }) {
                 <tbody>
                   {paged.items.map((p) => (
                     <tr key={p.productId} className="clickable" onClick={() => navigate(`/admin/products/${p.productId}`)}>
-                      <td><div className="row"><div className="thumb" style={{ width: 44, height: 44 }}><ProductImage product={p} /></div><div><div className="bold small">{p.brand} {p.productName}</div><div className="xs muted mono">{p.productId}</div></div></div></td>
+                      <td><div className="row"><div className="thumb" style={{ width: 44, height: 44 }}><ProductImage product={p} /></div><div><div className="bold small">{p.brand} {p.productName}</div></div></div></td>
                       <td className="small">{p.categoryName}</td>
                       <td className="right small">{money(p.originalPrice)}</td>
                       <td className="right small">{money(p.salePrice)}</td>
@@ -92,7 +92,7 @@ export function AdminProductFormPage({ params }) {
       <form onSubmit={submit} className="grid-2" style={{ gridTemplateColumns: '1.6fr 1fr', alignItems: 'start' }}>
         <div className="stack" style={{ gap: 16 }}>
           <div className="card">
-            <div className="card-header"><h3>Thông tin cơ bản</h3>{p && <span className="mono small muted">{p.productId}</span>}</div>
+            <div className="card-header"><h3>Thông tin cơ bản</h3></div>
             <div className="card-body form-grid">
               <Field label="Tên sản phẩm" required className="full"><input className="input" value={f.productName} onChange={set('productName')} placeholder="VD: Magnum Eco" /></Field>
               <Field label="Loại sản phẩm" required>

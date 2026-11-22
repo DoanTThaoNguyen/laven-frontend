@@ -34,7 +34,7 @@ export default function ChatConsolePage() {
             <div key={c.customerId} className={`chat-list-item ${c.customerId === active ? 'active' : ''}`} onClick={() => setActive(c.customerId)}>
               <span className="avatar accent">{initials(c.customer?.fullName || '?')}</span>
               <div className="flex-1" style={{ minWidth: 0 }}>
-                <div className="row-between"><b className="small">{c.customer?.fullName || c.customerId}</b><span className="xs muted">{c.last.guiLuc.slice(11, 16)}</span></div>
+                <div className="row-between"><b className="small">{c.customer?.fullName || 'Khách hàng'}</b><span className="xs muted">{c.last.guiLuc.slice(11, 16)}</span></div>
                 <div className="xs muted" style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{c.last.nguoiGuiId === c.customerId ? '' : 'Bạn: '}{c.last.noiDung}</div>
               </div>
               {c.unread > 0 && c.customerId !== active && <span className="unread">{c.unread}</span>}
@@ -45,7 +45,7 @@ export default function ChatConsolePage() {
           {!cur ? <div className="flex-1" style={{ display: 'grid', placeItems: 'center' }}><Empty icon="chat" title="Chọn một hội thoại" /></div> : (
             <>
               <div className="card-header">
-                <div className="row"><span className="avatar accent">{initials(cur.customer?.fullName)}</span><div><b>{cur.customer?.fullName}</b><div className="xs muted">{cur.customer?.email} · {cur.customerId}</div></div></div>
+                <div className="row"><span className="avatar accent">{initials(cur.customer?.fullName)}</span><div><b>{cur.customer?.fullName}</b><div className="xs muted">{cur.customer?.email}</div></div></div>
                 <Link to={`/admin/customers/${cur.customerId}`} className="btn btn-outline btn-sm">Xem hồ sơ & đơn hàng</Link>
               </div>
               <MessageList messages={messages} meId={user.userId} customerId={cur.customerId} empty="Chưa có tin nhắn" />

@@ -35,7 +35,7 @@ export const routes = [
   ['POST', '/api/public/cart/preview', ({ body }) => cart.preview(body)],
 
   // ---------- Giỏ hàng (Customer) ----------
-  ['GET', '/api/customer/cart', () => cart.getCart()],
+  ['GET', '/api/customer/cart/items', () => cart.getCart()],
   ['POST', '/api/customer/cart/items', ({ body }) => cart.addItem(body)],
   ['PUT', '/api/customer/cart/items', ({ body }) => cart.updateItem(body)],
   ['DELETE', '/api/customer/cart/items', ({ body }) => cart.removeItems(body)],

@@ -1,5 +1,5 @@
 // Các thành phần giao diện dùng lại nhiều nơi.
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Icon } from './Icon.jsx';
 import ProductArt from './ProductArt.jsx';
 import { ORDER_STATUS, PAYMENT_STATUS, RETURN_STATUS } from '../utils/format.js';
@@ -7,14 +7,20 @@ import { ORDER_STATUS, PAYMENT_STATUS, RETURN_STATUS } from '../utils/format.js'
 /** Gọi hàm async khi component hiện ra; trả { data, loading, error, reload } */
 export function useAsync(fn, deps = []) {
   const [state, setState] = useState({ data: null, loading: true, error: null });
+  const generation = useRef(0);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const run = useCallback(() => {
+    const request = ++generation.current;
     setState((s) => ({ ...s, loading: true, error: null }));
-    return fn()
-      .then((data) => setState({ data, loading: false, error: null }))
-      .catch((error) => setState({ data: null, loading: false, error }));
+    return Promise.resolve().then(fn).then(
+      (data) => { if (request === generation.current) setState({ data, loading: false, error: null }); },
+      (error) => { if (request === generation.current) setState({ data: null, loading: false, error }); },
+    );
   }, deps);
-  useEffect(() => { run(); }, [run]);
+  useEffect(() => {
+    run();
+    return () => { generation.current += 1; };
+  }, [run]);
   return { ...state, reload: run };
 }
 
@@ -113,7 +119,7 @@ export function QtyInput({ value, min = 1, max = 99, onChange, disabled }) {
   return (
     <div className="qty">
       <button type="button" disabled={disabled || value <= min} onClick={() => onChange(value - 1)} aria-label="Giảm"><Icon name="minus" size={16} /></button>
-      <input value={value} disabled={disabled} onChange={(e) => {
+      <input aria-label="Số lượng" inputMode="numeric" value={value} disabled={disabled} onChange={(e) => {
         const n = parseInt(e.target.value, 10);
         if (!Number.isNaN(n)) onChange(Math.max(min, Math.min(max, n)));
       }} />
@@ -132,17 +138,24 @@ export function Field({ label, required, hint, error, children, className }) {
   );
 }
 
-/** Ảnh sản phẩm: dùng hình vẽ theo loại + màu (xem ProductArt.jsx) */
-export function ProductImage({ product, color, index = 0 }) {
+export function ProductImage({ product, color, index = 0, priority = false }) {
+  const [failedImage, setFailedImage] = useState(null);
+  const image = (product?.images ?? product?.imageUrls)?.[index];
+  const src = (typeof image === 'string' ? image : image?.imageUrl ?? image?.url)
+    || (index === 0 ? product?.imageUrl : null);
+  if (src && src !== failedImage) {
+    return <img className="product-photo" src={src} alt={product?.displayName || product?.productName || 'Ảnh sản phẩm'}
+      loading={priority ? 'eager' : 'lazy'} decoding="async" onError={() => setFailedImage(src)} />;
+  }
   const c = color || product?.colors?.[0]?.colorId;
   return <ProductArt categoryName={product?.categoryName || product?.category?.categoryName} color={c} index={index} />;
 }
 
 /** Phân trang phía client */
-export function usePaged(list, size = 10) {
+export function usePaged(list, size = 10, resetKey) {
   const [page, setPage] = useState(1);
   const total = list ? Math.max(1, Math.ceil(list.length / size)) : 1;
-  useEffect(() => { setPage(1); }, [list?.length]);
+  useEffect(() => { setPage(1); }, [list?.length, resetKey]);
   const items = list ? list.slice((page - 1) * size, page * size) : [];
   return { items, page, total, setPage, count: list?.length || 0, size };
 }

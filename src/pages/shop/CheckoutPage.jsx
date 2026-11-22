@@ -1,0 +1,157 @@
+import PurchaseHeader from './PurchaseHeader.jsx';
+import { useEffect, useState } from 'react';
+import { Link, navigate } from '../../router.jsx';
+import { Empty, ErrorBox, Spinner, useAsync } from '../../components/ui.jsx';
+import { useAuth, useCart } from '../../store/hooks.js';
+import { createOrder, previewOrder } from '../../services/orderService.js';
+import { getShipCosts } from '../../services/productService.js';
+import { money } from '../../utils/format.js';
+
+function checkoutKeys() {
+  try {
+    const keys = JSON.parse(sessionStorage.getItem('laven_checkout_keys'));
+    return Array.isArray(keys) ? keys : [];
+  } catch {
+    return [];
+  }
+}
+
+export default function CheckoutPage() {
+  const { user } = useAuth();
+  const cart = useCart();
+  const cities = useAsync(getShipCosts, []);
+  const [keys] = useState(checkoutKeys);
+  const lines = cart.lines.filter((line) => keys.includes(line.key) && !line.unavailable);
+  const [receiver, setReceiver] = useState({
+    receiverName: user.fullName || '', receiverPhone: user.phone || '',
+    receiverCity: user.city || '', receiverWard: user.ward || '', receiverAddressLine: user.addressLine || '',
+  });
+  const [paymentMethod, setPaymentMethod] = useState('COD');
+  const [note, setNote] = useState('');
+  const [codes, setCodes] = useState({ orderCode: '', shippingCode: '' });
+  const [quote, setQuote] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(null);
+  const request = JSON.stringify({
+    items: lines.map(({ variantId, colorId, quantity }) => ({ variantId, colorId, quantity })),
+    receiverCity: receiver.receiverCity,
+    paymentMethod,
+    orderCode: codes.orderCode.trim(),
+    shippingCode: codes.shippingCode.trim(),
+  });
+
+  useEffect(() => {
+    const payload = JSON.parse(request);
+    if (!payload.receiverCity || !payload.items.length) return;
+    let active = true;
+    const timer = setTimeout(() => {
+      previewOrder(payload).then(
+        (data) => { if (active) setQuote({ request, data }); },
+        (failure) => { if (active) setQuote({ request, error: failure }); },
+      );
+    }, 250);
+    return () => { active = false; clearTimeout(timer); };
+  }, [request]);
+
+  const currentQuote = quote?.request === request ? quote : null;
+  const totals = currentQuote?.data;
+  const ready = totals && !Object.values(totals.errors ?? {}).some(Boolean);
+
+  async function submit(event) {
+    event.preventDefault();
+    if (!ready || busy) return;
+    setError(null);
+    setBusy(true);
+    const { items, orderCode, shippingCode } = JSON.parse(request);
+    try {
+      const order = await createOrder({ items, receiver, note, paymentMethod, orderCode, shippingCode });
+      sessionStorage.removeItem('laven_checkout_keys');
+      void cart.reload().catch(() => {});
+      navigate(paymentMethod === 'BANK_TRANSFER' ? `/payment/${order.orderId}` : `/account/orders/${order.orderId}`);
+    } catch (failure) {
+      setError(failure);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const updateReceiver = (event) => {
+    const { name, value } = event.target;
+    setReceiver((previous) => ({ ...previous, [name]: value }));
+  };
+
+  if (cart.loading && !lines.length) return <Spinner />;
+  if (!lines.length) return (
+    <div className="container page"><div className="card">
+      <Empty icon="bag" title="Chưa có sản phẩm để đặt hàng">
+        <Link to="/cart" className="btn btn-primary mt-16">Về giỏ hàng</Link>
+      </Empty>
+    </div></div>
+  );
+
+  const inputs = [
+    ['receiverName', 'Họ và tên', { autoComplete: 'shipping name' }],
+    ['receiverPhone', 'Số điện thoại', { type: 'tel', autoComplete: 'shipping tel', pattern: '0[0-9]{9}', title: '10 chữ số, bắt đầu bằng 0' }],
+    ['receiverWard', 'Phường / xã', { autoComplete: 'shipping address-level3' }],
+    ['receiverAddressLine', 'Số nhà, tên đường', { autoComplete: 'shipping address-line1' }],
+  ];
+
+  return (
+    <div className="container page purchase-page">
+      <PurchaseHeader step={1} title="Thông tin đặt hàng" />
+      <form className="cart-layout" onSubmit={submit}>
+        <div className="stack">
+          <section className="card">
+            <div className="card-header"><h2>Thông tin giao hàng</h2></div>
+            <div className="card-body form-grid checkout-form-grid">
+              {inputs.map(([name, label, attributes]) => (
+                <label className="field" key={name}><span className="label">{label}</span>
+                  <input className="input" name={name} required value={receiver[name]} onChange={updateReceiver} {...attributes} />
+                </label>
+              ))}
+              <label className="field full"><span className="label">Tỉnh / thành phố</span>
+                <select className="select" name="receiverCity" required autoComplete="shipping address-level1" value={receiver.receiverCity} onChange={updateReceiver}>
+                  <option value="">{cities.loading ? 'Đang tải…' : 'Chọn tỉnh / thành phố'}</option>
+                  {cities.data?.map(({ city }) => <option key={city}>{city}</option>)}
+                </select>
+              </label>
+              {cities.error && <div className="full"><ErrorBox error={cities.error} /></div>}
+              <label className="field full"><span className="label">Ghi chú giao hàng (tùy chọn)</span>
+                <textarea className="textarea" value={note} onChange={(event) => setNote(event.target.value)} />
+              </label>
+            </div>
+          </section>
+          <section className="card">
+            <div className="card-header"><h2>Phương thức thanh toán</h2></div>
+            <div className="card-body stack">
+              {[['COD', 'Thanh toán khi nhận hàng'], ['BANK_TRANSFER', 'Chuyển khoản VietQR']].map(([method, label]) => (
+                <label className={`pay-option ${paymentMethod === method ? 'active' : ''}`} key={method}>
+                  <input type="radio" name="paymentMethod" checked={paymentMethod === method} onChange={() => setPaymentMethod(method)} /> {label}
+                </label>
+              ))}
+            </div>
+          </section>
+        </div>
+        <section className="card sticky purchase-summary">
+          <div className="card-header"><h2>Đơn hàng của bạn</h2></div>
+          <div className="card-body stack">
+            {lines.map((line) => <div className="summary-row" key={line.key}><span>{line.product?.displayName} × {line.quantity}</span><strong>{money(line.subtotal)}</strong></div>)}
+            {[['orderCode', 'Mã giảm đơn hàng'], ['shippingCode', 'Mã giảm phí vận chuyển']].map(([name, label]) => (
+              <label className="field" key={name}><span className="label">{label}</span>
+                <input className="input" value={codes[name]} aria-invalid={Boolean(totals?.errors?.[name])} onChange={(event) => setCodes({ ...codes, [name]: event.target.value })} />
+                {totals?.errors?.[name] && <span className="field-error">{totals.errors[name]}</span>}
+              </label>
+            ))}
+            <div aria-live="polite">
+              <div className="summary-row"><span>Phí vận chuyển</span><span>{totals ? money(totals.shippingFee) : 'Chọn tỉnh / thành phố'}</span></div>
+              {totals?.discountAmount > 0 && <div className="summary-row"><span>Đã giảm</span><span>{money(totals.discountAmount)}</span></div>}
+              <div className="summary-row total"><span>Tổng thanh toán</span><span className="v">{totals ? money(totals.totalAmount) : '—'}</span></div>
+            </div>
+            <ErrorBox error={error || currentQuote?.error} />
+            <button className="btn btn-primary btn-lg btn-block" disabled={!ready || busy}>{busy ? 'Đang gửi đơn…' : 'Xác nhận đặt hàng'}</button>
+          </div>
+        </section>
+      </form>
+    </div>
+  );
+}

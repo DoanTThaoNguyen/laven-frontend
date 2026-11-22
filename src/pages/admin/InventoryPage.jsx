@@ -103,7 +103,7 @@ export default function InventoryPage({ query }) {
               <div className="stack" style={{ gap: 16 }}>
                 <div className="card card-body row-between wrap">
                   <div className="row"><div className="thumb"><ProductImage product={p} /></div>
-                    <div><h3 className="mb-0">{p.displayName}</h3><div className="small muted">{p.productId} · tối đa {p.maxQuantityPerOrder}/biến thể–màu mỗi đơn</div></div></div>
+                    <div><h3 className="mb-0">{p.displayName}</h3><div className="small muted">Tối đa {p.maxQuantityPerOrder}/biến thể–màu mỗi đơn</div></div></div>
                   <div className="row">
                     <Link to={`/admin/products/${p.productId}`} className="btn btn-outline btn-sm"><Icon name="edit" size={16} /> Sửa sản phẩm</Link>
                     <button className="btn btn-primary btn-sm" onClick={() => setModal({ type: 'variant' })}><Icon name="plus" size={16} /> Thêm kích thước</button>
@@ -113,14 +113,14 @@ export default function InventoryPage({ query }) {
                 {p.variants.map((v) => (
                   <div key={v.variantId} className="card">
                     <div className="card-header">
-                      <div><h3 className="mb-0">{v.size}</h3><div className="xs muted">{v.variantId} · {v.weight ?? '—'} kg · {v.capacity ?? '—'} L · {v.length ?? '—'}×{v.width ?? '—'}×{v.height ?? '—'} cm</div></div>
+                      <div><h3 className="mb-0">{v.size}</h3><div className="xs muted">{v.weight ?? '—'} kg · {v.capacity ?? '—'} L · {v.length ?? '—'}×{v.width ?? '—'}×{v.height ?? '—'} cm</div></div>
                       <div className="row">
                         <button className="btn btn-ghost btn-sm" onClick={() => setModal({ type: 'variant', v })}><Icon name="edit" size={16} /> Sửa</button>
                         <button className="btn btn-outline btn-sm" onClick={() => setModal({ type: 'color', v })}><Icon name="palette" size={16} /> Thêm màu</button>
                       </div>
                     </div>
                     <table className="table">
-                      <thead><tr><th>Màu</th><th>Mã HEX</th><th className="right">Tồn kho hiện tại</th><th style={{ width: 300 }}>Cập nhật</th></tr></thead>
+                      <thead><tr><th>Màu</th><th className="right">Tồn kho hiện tại</th><th style={{ width: 300 }}>Cập nhật</th></tr></thead>
                       <tbody>
                         {v.colors.map((c) => {
                           const key = v.variantId + c.colorId;
@@ -128,7 +128,6 @@ export default function InventoryPage({ query }) {
                           return (
                             <tr key={c.colorId}>
                               <td><div className="row"><span className="swatch" style={{ background: c.colorId, cursor: 'default' }} /> {c.name}</div></td>
-                              <td className="mono">{c.colorId}</td>
                               <td className="right"><span className={`badge plain ${c.stock === 0 ? 'badge-danger' : c.stock <= 5 ? 'badge-warning' : 'badge-success'}`}>{c.stock}</span></td>
                               <td>
                                 <div className="row">
@@ -140,7 +139,7 @@ export default function InventoryPage({ query }) {
                             </tr>
                           );
                         })}
-                        {!v.colors.length && <tr><td colSpan={4} className="muted small center">Chưa có màu nào</td></tr>}
+                        {!v.colors.length && <tr><td colSpan={3} className="muted small center">Chưa có màu nào</td></tr>}
                       </tbody>
                     </table>
                   </div>

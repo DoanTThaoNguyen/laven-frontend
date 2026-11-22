@@ -25,7 +25,7 @@ export default function DashboardPage() {
         <div className="stack" style={{ gap: 20 }}>
           <div className="row-between wrap">
             <div>
-              <h1 className="page-title mb-0" style={{ fontSize: 24 }}>{greeting()}, {user?.fullName?.split(' ').slice(-1)[0]} 👋</h1>
+              <h2 className="page-title mb-0" style={{ fontSize: 24 }}>{greeting()}, {user?.fullName?.split(' ').slice(-1)[0]}</h2>
               <div className="muted small mt-8">Hôm nay có <b>{s.today.orders}</b> đơn mới ({money(s.today.amount)}). Dưới đây là các việc đang chờ bạn xử lý.</div>
             </div>
           </div>

@@ -1,0 +1,94 @@
+// [TV2] UC03 / UC08 – Giỏ hàng. Khách chọn một số món để đặt (quy trình 7 bước 1).
+import { useEffect, useState } from 'react';
+import { Link, navigate } from '../../router.jsx';
+import { Icon } from '../../components/Icon.jsx';
+import { Empty, QtyInput, ProductImage } from '../../components/ui.jsx';
+import { useCart, useToast, useAuth } from '../../store/hooks.js';
+import { money } from '../../utils/format.js';
+
+export default function CartPage() {
+  const cart = useCart();
+  const toast = useToast();
+  const { user } = useAuth();
+  const [selected, setSelected] = useState([]);
+  const valid = cart.lines.filter((l) => !l.unavailable && !l.warning);
+
+  useEffect(() => { cart.reload(); }, []); // eslint-disable-line
+  useEffect(() => { setSelected((s) => s.filter((k) => valid.some((l) => l.key === k))); }, [cart.lines]); // eslint-disable-line
+
+  const chosen = cart.lines.filter((l) => selected.includes(l.key));
+  const total = chosen.reduce((s, l) => s + l.subtotal, 0);
+  const allOn = valid.length > 0 && valid.every((l) => selected.includes(l.key));
+
+  const toggle = (k) => setSelected((s) => (s.includes(k) ? s.filter((x) => x !== k) : [...s, k]));
+  const change = async (l, q) => { try { await cart.update({ variantId: l.variantId, colorId: l.colorId, quantity: q }); } catch (e) { toast.error(e.message); } };
+
+  function checkout() {
+    sessionStorage.setItem('laven_checkout_keys', JSON.stringify(selected));
+    if (!user) { toast.info('Vui lòng đăng nhập để đặt hàng – giỏ hàng sẽ được giữ lại'); navigate('/login?redirect=/checkout'); return; }
+    navigate('/checkout');
+  }
+
+  if (!cart.lines.length) {
+    return (
+      <div className="container page">
+        <div className="card"><Empty icon="bag" title="Giỏ hàng đang trống">
+          <p>Hãy chọn cho mình một chiếc vali hoặc balo thật ưng ý.</p>
+          <button className="btn btn-primary mt-8" onClick={() => navigate('/products')}>Tiếp tục mua sắm</button>
+        </Empty></div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="container page">
+      <div className="steps">
+        <span className="s on"><span className="n">1</span>Giỏ hàng</span><span className="line" />
+        <span className="s"><span className="n">2</span>Đặt hàng</span><span className="line" />
+        <span className="s"><span className="n">3</span>Thanh toán</span>
+      </div>
+      <h1 className="page-title">Giỏ hàng <span className="muted" style={{ fontWeight: 400, fontSize: 18 }}>({cart.count} sản phẩm)</span></h1>
+      {!user && <div className="alert alert-info mb-16 mt-8"><Icon name="info" size={18} /> Giỏ hàng đang lưu trên trình duyệt này. Đăng nhập để lưu giỏ vào tài khoản – các món sẽ được gộp tự động.</div>}
+
+      <div className="cart-layout mt-16">
+        <div className="card">
+          <div className="card-header">
+            <label className="checkbox"><input type="checkbox" checked={allOn} onChange={() => setSelected(allOn ? [] : valid.map((l) => l.key))} /> Chọn tất cả ({valid.length})</label>
+            {selected.length > 0 && <button className="btn btn-ghost btn-sm" onClick={() => cart.remove(selected)}><Icon name="trash" size={16} /> Xóa đã chọn</button>}
+          </div>
+          {cart.lines.map((l) => (
+            <div className="cart-item" key={l.key} style={l.unavailable ? { opacity: .6 } : undefined}>
+              <input type="checkbox" disabled={!!l.warning} checked={selected.includes(l.key)} onChange={() => toggle(l.key)} style={{ width: 18, height: 18, accentColor: 'var(--navy-800)' }} />
+              <div className="thumb"><ProductImage product={l.product} color={l.colorId} /></div>
+              <div>
+                <Link to={`/products/${l.product?.productId}`} className="bold">{l.product?.displayName}</Link>
+                <div className="small muted row mt-8" style={{ gap: 8 }}>
+                  <span>{l.variant?.size}</span>·<span className="swatch sm" style={{ background: l.colorId }} /> {l.color?.name}
+                </div>
+                {l.warning && <div className="small mt-8" style={{ color: 'var(--danger)' }}><Icon name="alert" size={14} /> {l.warning}</div>}
+              </div>
+              <QtyInput value={l.quantity} max={Math.max(1, Math.min(l.stock, l.maxQty))} onChange={(q) => change(l, q)} disabled={l.unavailable} />
+              <div className="right" style={{ minWidth: 110 }}>
+                <div className="price">{money(l.subtotal)}</div>
+                <div className="xs muted">{money(l.unitPrice)} / cái</div>
+              </div>
+              <button className="btn btn-ghost btn-icon" onClick={() => cart.remove([l.key])} aria-label="Xóa"><Icon name="trash" size={18} /></button>
+            </div>
+          ))}
+        </div>
+
+        <div className="card sticky">
+          <div className="card-header"><h3>Tóm tắt</h3></div>
+          <div className="card-body">
+            <div className="summary-row"><span className="muted">Đã chọn</span><span>{chosen.reduce((s, l) => s + l.quantity, 0)} sản phẩm</span></div>
+            <div className="summary-row"><span className="muted">Tạm tính</span><span className="bold">{money(total)}</span></div>
+            <div className="summary-row"><span className="muted">Phí vận chuyển</span><span className="muted">Tính ở bước sau</span></div>
+            <div className="summary-row total"><span>Tổng tiền hàng</span><span className="v">{money(total)}</span></div>
+            <button className="btn btn-primary btn-lg btn-block mt-16" disabled={!selected.length} onClick={checkout}>Đặt hàng ({selected.length})</button>
+            <button className="btn btn-ghost btn-block mt-8" onClick={() => navigate('/products')}>Tiếp tục mua sắm</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

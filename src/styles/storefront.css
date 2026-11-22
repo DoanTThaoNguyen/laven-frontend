@@ -273,6 +273,8 @@ a.order-item-preview:hover strong { color: var(--navy-700); text-decoration: und
 .policy-grid summary { color: var(--navy-800); cursor: pointer; font-weight: 700; }
 .storefront .chat-fab { background: var(--navy-800); }
 .storefront .chat-panel { width: min(360px, calc(100vw - 28px)); max-height: calc(100dvh - 88px); right: max(14px, env(safe-area-inset-right)); }
+.chat-list button.chat-list-item { width: 100%; text-align: left; font: inherit; color: inherit; border: 0; border-bottom: 1px solid var(--border); background: transparent; }
+.chat-list button.chat-list-item:hover, .chat-list button.chat-list-item.active { background: var(--navy-50); }
 
 @media (max-width: 960px) {
   .storefront .header-support { display: none; }

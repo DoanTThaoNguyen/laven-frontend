@@ -1,11 +1,18 @@
-// [TV1] Hộp chat khách hàng ↔ nhân viên
-// ------------------------------------------------------------
-// Cấu trúc dữ liệu giống demo Firebase Realtime Database của nhóm:
-//   chats/{customerId}/messages/{pushId} = { guiLuc, nguoiGuiId, noiDung }
-// Hiện lưu ở localStorage + sự kiện 'storage' để 2 tab trình duyệt (khách và nhân viên)
-// thấy tin nhắn của nhau ngay. Khi nhóm chốt dùng Firebase, chỉ cần thay 3 hàm
-// subscribeMessages / sendMessage / subscribeConversations bằng onValue / push của Firebase.
-// (không phụ thuộc dữ liệu giả – tên khách được lưu kèm hội thoại khi khách nhắn)
+// Chat mock chạy trên trình duyệt. Chế độ backend dùng Firebase Realtime Database.
+import { USE_MOCK } from '../api/http.js';
+
+export async function connectChat(user) {
+  if (!USE_MOCK) {
+    const { connectFirebaseChat } = await import('./firebaseChatService.js');
+    return connectFirebaseChat(user.userId);
+  }
+  return {
+    subscribeMessages, subscribeConversations, markReadByStaff,
+    sendMessage: (customerId, text) => sendMessage(customerId, user.userId, text,
+      user.role === 'CUSTOMER' ? { fullName: user.fullName, email: user.email } : undefined),
+    close() {},
+  };
+}
 
 const KEY = 'laven_chats';
 const listeners = new Set();
@@ -17,10 +24,10 @@ function write(data) {
   localStorage.setItem(KEY, JSON.stringify(data));
   listeners.forEach((fn) => fn());
 }
-window.addEventListener('storage', (e) => { if (e.key === KEY) listeners.forEach((fn) => fn()); });
+if (USE_MOCK) window.addEventListener('storage', (e) => { if (e.key === KEY) listeners.forEach((fn) => fn()); });
 
 const pad = (n) => String(n).padStart(2, '0');
-function guiLucNow() {
+export function guiLucNow() {
   const d = new Date();
   return `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
 }

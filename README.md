@@ -38,6 +38,8 @@ Dùng **Đặt lại dữ liệu mẫu** nếu muốn khôi phục giỏ và cá
 
 Luồng đã đối chiếu với API Spring Boot gồm danh mục, chi tiết sản phẩm, giỏ hàng, đặt hàng, đơn của khách và VietQR. API danh sách sản phẩm công khai hiện chỉ trả giá bán, nên frontend chỉ có thể hiện giá khuyến mãi chính xác ở các API có trả dữ liệu giảm giá, như giỏ hàng và xem trước đơn.
 
+Trong chế độ backend thật, chat lấy phiên Firebase qua `GET /api/chat/session` và đọc, ghi ở `chats/{customerId}/messages` trong Realtime Database do backend cấu hình. Backend cần bật chat Firebase và cơ sở dữ liệu cần dùng rules của dự án backend. Tin nhắn của chế độ mẫu chỉ nằm trên trình duyệt.
+
 ## Phân công giao diện
 
 ### Dùng chung – KHÔNG tự sửa, muốn sửa phải báo cả nhóm

@@ -1,13 +1,16 @@
-// [TV2] Giỏ hàng: UC03, UC08
+// [TV2] Giỏ hàng: UC03, UC08 – khớp CartController (LAVEN backend)
 // Customer: giỏ lưu trên server.  Guest: giỏ lưu ở trình duyệt (xem store/cartSlice.js), server chỉ tính giá.
+// Mọi API giỏ trả về CartResponse { items: CartItemResponse[], estimatedTotal }
 import http from '../api/http.js';
 
-// item = { variantId, colorId, quantity }
-export const getCart = () => http.get('/api/customer/cart');
+// item = { variantId, colorId, quantity }   (CartItemRequest)
+export const getCart = () => http.get('/api/customer/cart/items');
 export const addItem = (item) => http.post('/api/customer/cart/items', item);
 export const updateItem = (item) => http.put('/api/customer/cart/items', item);
-export const removeItems = (keys) => http.delete('/api/customer/cart/items', { data: { keys } }); // keys: ['variantId|colorId']
+/** Backend xóa từng món: DELETE /api/customer/cart/items?variantId=..&colorId=.. */
+export const removeItem = (variantId, colorId) =>
+  http.delete('/api/customer/cart/items', { params: { variantId, colorId } });
 export const mergeGuestCart = (items) => http.post('/api/customer/cart/merge', { items });
 
-/** Tính giá/tồn kho cho giỏ Guest. check = dòng cần kiểm tra số lượng (khi thêm/sửa) */
-export const previewCart = (items, check) => http.post('/api/public/cart/preview', { items, check });
+/** Guest: gửi giỏ localStorage lên để lấy giá hiện tại, tồn kho, cảnh báo (không ghi DB) */
+export const previewCart = (items) => http.post('/api/public/cart/preview', { items });

@@ -327,57 +327,71 @@ export async function updateShipCost(id, priceShip) {
 }
 
 // ======================= KHUYẾN MÃI (UC29) =======================
-function usage(promoId) { return db.orders.filter((o) => o.orderPromotionId === promoId || o.shippingPromotionId === promoId).length; }
-export async function listPromotions(f = {}) {
-  staff();
-  let list = db.promotions.filter((p) => !p.customerId && p.code !== 'KM00000000');
-  if (f.applyType) list = list.filter((p) => p.applyType === f.applyType);
-  if (f.status === 'on') list = list.filter((p) => p.status);
-  if (f.status === 'off') list = list.filter((p) => !p.status);
-  const kw = (f.keyword || '').toLowerCase();
-  if (kw) list = list.filter((p) => p.name.toLowerCase().includes(kw) || (p.code || '').toLowerCase().includes(kw));
-  return list.map((p) => ({
-    ...p, used: usage(p.promotionId),
+// Trả đúng PromotionResponse của backend: phạm vi là brands / categoryIds / productIds
+export function toPromotionResponse(p) {
+  return {
+    promotionId: p.promotionId, name: p.name, description: p.description ?? null, applyType: p.applyType,
+    code: p.code ?? null, discountType: p.discountType, discountValue: p.discountValue,
+    minOrderValue: p.minOrderValue ?? 0, maxDiscountValue: p.maxDiscountValue ?? 0,
+    startDate: p.startDate, endDate: p.endDate, status: !!p.status,
+    customerId: p.customerId ?? null, maxOrderUsage: p.maxOrderUsage ?? null,
     brands: db.promotionBrands.filter((x) => x.promotionId === p.promotionId).map((x) => x.brand),
-    categories: db.promotionCategories.filter((x) => x.promotionId === p.promotionId).map((x) => x.categoryId),
-    products: db.promotionProducts.filter((x) => x.promotionId === p.promotionId).map((x) => x.productId),
-  })).sort((a, b) => b.startDate.localeCompare(a.startDate));
+    categoryIds: db.promotionCategories.filter((x) => x.promotionId === p.promotionId).map((x) => x.categoryId),
+    productIds: db.promotionProducts.filter((x) => x.promotionId === p.promotionId).map((x) => x.productId),
+  };
+}
+/** GET /api/staff/promotions – mọi KM công khai (trừ mã mẫu); lọc ở giao diện */
+export async function listPromotions() {
+  staff();
+  return db.promotions.filter((p) => !p.customerId && p.code !== 'KM00000000').map(toPromotionResponse);
+}
+/** GET /api/staff/promotions/{id} */
+export async function getPromotion(id) {
+  staff();
+  const p = byId.promotion(id);
+  if (!p) fail(404, 'Không tìm thấy khuyến mãi');
+  return toPromotionResponse(p);
 }
 export function validatePromotion(p) {
-  if (!p.name?.trim()) fail(400, 'Tên chương trình không được rỗng');
+  if (!p.name?.trim()) fail(400, 'Tên khuyến mãi không được rỗng');
+  if (!p.applyType) fail(400, 'Loại áp dụng khuyến mãi không hợp lệ');
+  if (!p.discountType) fail(400, 'Loại giảm giá không hợp lệ');
   const v = Number(p.discountValue);
   if (!(v > 0)) fail(400, 'Giá trị giảm phải lớn hơn 0');
-  if (p.discountType === 'PERCENT' && v > 100) fail(400, 'Phần trăm giảm không vượt quá 100');
-  if (!p.startDate || !p.endDate || p.startDate > p.endDate) fail(400, 'Ngày bắt đầu phải trước hoặc bằng ngày kết thúc');
-  if (p.code && !/^[A-Z0-9]{4,20}$/.test(p.code)) fail(400, 'Mã chỉ gồm chữ in hoa và số');
+  if (p.discountType === 'PERCENT' && v > 100) fail(400, 'Phần trăm giảm không được vượt quá 100');
+  if (!p.startDate) fail(400, 'Ngày bắt đầu không được rỗng');
+  if (!p.endDate || p.endDate < p.startDate) fail(400, 'Ngày kết thúc phải sau hoặc bằng ngày bắt đầu');
+  if (p.maxOrderUsage != null && p.applyType !== 'PRODUCT' && Number(p.maxOrderUsage) < 1) fail(400, 'Số lượt sử dụng tối đa phải lớn hơn hoặc bằng 1');
+  if (p.code && (!/^[A-Z0-9]{4,20}$/.test(p.code) || p.code === 'KM00000000')) fail(400, 'Mã giảm giá không hợp lệ');
 }
-/** POST /api/staff/promotions | PUT /api/staff/promotions/{id} */
+/** POST /api/staff/promotions | PUT /api/staff/promotions/{id}  (body = PromotionRequest) */
 export async function savePromotion(p) {
   staff();
+  let promo = p.promotionId ? byId.promotion(p.promotionId) : null;
+  if (p.promotionId && !promo) fail(404, 'Không tìm thấy khuyến mãi');
+  if (promo && (promo.customerId || promo.code === 'KM00000000')) fail(403, 'Chỉ Admin được sửa mã bồi thường và mã mẫu');
+  if (promo && p.applyType && p.applyType !== promo.applyType) fail(409, 'Không được đổi loại áp dụng của khuyến mãi đã tạo, vui lòng tạo khuyến mãi mới');
   validatePromotion(p);
-  if (p.applyType !== 'PRODUCT' && p.code && db.promotions.some((x) => x.code === p.code && x.promotionId !== p.promotionId)) fail(409, 'Mã khuyến mãi đã tồn tại');
+  const code = (p.code || '').trim().toUpperCase();
+  if (promo && p.applyType !== 'PRODUCT' && !code) fail(400, 'Mã giảm giá không được rỗng đối với khuyến mãi đơn hàng/vận chuyển');
+  if (p.applyType !== 'PRODUCT' && code && db.promotions.some((x) => x.code === code && x.promotionId !== p.promotionId)) fail(409, 'Mã giảm giá đã tồn tại');
   const fields = {
-    name: p.name.trim(), description: p.description || null, applyType: p.applyType,
-    code: p.applyType === 'PRODUCT' ? null : (p.code || genCode()), discountType: p.discountType,
+    name: p.name.trim(), description: p.description?.trim() || null, applyType: p.applyType,
+    code: p.applyType === 'PRODUCT' ? null : (code || genCode()), discountType: p.discountType,
     discountValue: Number(p.discountValue), minOrderValue: Number(p.minOrderValue) || 0, maxDiscountValue: Number(p.maxDiscountValue) || 0,
-    startDate: p.startDate, endDate: p.endDate, status: p.status ?? true, maxOrderUsage: p.applyType === 'PRODUCT' ? null : (Number(p.maxOrderUsage) || null),
+    startDate: p.startDate, endDate: p.endDate,
+    status: p.status ?? (promo ? promo.status : true),
+    maxOrderUsage: p.applyType === 'PRODUCT' ? null : (p.maxOrderUsage == null ? null : Number(p.maxOrderUsage)),
   };
-  let promo;
-  if (p.promotionId) { promo = byId.promotion(p.promotionId); Object.assign(promo, fields); }
+  if (promo) Object.assign(promo, fields);
   else { promo = { promotionId: genId('PRM'), customerId: null, ...fields }; db.promotions.push(promo); }
-  if (p.applyType === 'PRODUCT') {
-    const id = promo.promotionId;
-    db.promotionBrands = db.promotionBrands.filter((x) => x.promotionId !== id).concat((p.brands || []).map((brand) => ({ promotionId: id, brand })));
-    db.promotionCategories = db.promotionCategories.filter((x) => x.promotionId !== id).concat((p.categories || []).map((categoryId) => ({ promotionId: id, categoryId })));
-    db.promotionProducts = db.promotionProducts.filter((x) => x.promotionId !== id).concat((p.products || []).map((productId) => ({ promotionId: id, productId })));
-  }
+  const id = promo.promotionId;
+  const isProduct = p.applyType === 'PRODUCT';
+  db.promotionBrands = db.promotionBrands.filter((x) => x.promotionId !== id).concat(isProduct ? (p.brands || []).map((brand) => ({ promotionId: id, brand })) : []);
+  db.promotionCategories = db.promotionCategories.filter((x) => x.promotionId !== id).concat(isProduct ? (p.categoryIds || []).map((categoryId) => ({ promotionId: id, categoryId })) : []);
+  db.promotionProducts = db.promotionProducts.filter((x) => x.promotionId !== id).concat(isProduct ? (p.productIds || []).map((productId) => ({ promotionId: id, productId })) : []);
   save();
-  return promo;
-}
-export async function setPromotionStatus(id, status) {
-  staff();
-  byId.promotion(id).status = status;
-  save();
+  return toPromotionResponse(promo);
 }
 
 // ======================= KHÁCH HÀNG (UC30) =======================

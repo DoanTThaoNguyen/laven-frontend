@@ -5,6 +5,7 @@ import { Icon } from '../../components/Icon.jsx';
 import { Field, Spinner } from '../../components/ui.jsx';
 import { AuthShell } from './LoginPage.jsx';
 import { forgotPassword, resetPassword, verifyEmail } from '../../services/authService.js';
+import { USE_MOCK } from '../../api/http.js';
 
 export function ForgotPasswordPage() {
   const [email, setEmail] = useState('');
@@ -16,7 +17,8 @@ export function ForgotPasswordPage() {
       {msg ? (
         <>
           <div className="alert alert-success"><Icon name="mail" size={18} /> {msg}</div>
-          <Link to="/reset-password?token=demo" className="link small mt-16" style={{ display: 'inline-block' }}>(Giai đoạn giao diện) Mở trang đặt lại mật khẩu →</Link>
+          {/* Chỉ có khi chạy dữ liệu mẫu. Backend thật gửi link http://localhost:5173/reset-password?token=... qua Gmail */}
+          {USE_MOCK && <Link to="/reset-password?token=demo" className="link small mt-16" style={{ display: 'inline-block' }}>(Dữ liệu mẫu) Mở trang đặt lại mật khẩu →</Link>}
         </>
       ) : (
         <form className="stack" style={{ gap: 16 }} onSubmit={async (e) => {
@@ -46,6 +48,7 @@ export function ResetPasswordPage({ query }) {
         <form className="stack" style={{ gap: 16 }} onSubmit={async (e) => {
           e.preventDefault(); setErr('');
           if (pw !== cf) { setErr('Mật khẩu nhập lại không khớp'); return; }
+          if (!query.token) { setErr('Link đặt lại mật khẩu không hợp lệ hoặc đã hết hạn'); return; }
           try { setMsg((await resetPassword({ token: query.token, newPassword: pw })).message); } catch (x) { setErr(x.message); }
         }}>
           <Field label="Mật khẩu mới" required hint="Tối thiểu 8 ký tự"><input className="input" type="password" value={pw} onChange={(e) => setPw(e.target.value)} /></Field>

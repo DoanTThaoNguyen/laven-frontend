@@ -12,10 +12,12 @@ import * as order from './handlers/order.js';
 import * as staff from './handlers/staff.js';
 import * as admin from './handlers/admin.js';
 import * as stats from './handlers/statistics.js';
+import * as ai from './handlers/ai.js';
 
 export const routes = [
   // ---------- Xác thực + hồ sơ ----------
   ['POST', '/api/auth/login', ({ body }) => auth.login(body)],
+  ['POST', '/api/auth/refresh', ({ body }) => auth.refresh(body)],
   ['POST', '/api/auth/logout', () => auth.logout()],
   ['POST', '/api/auth/register', ({ body }) => auth.register(body)],
   ['GET', '/api/auth/verify', ({ query }) => auth.verifyEmail(query.token)],
@@ -34,11 +36,16 @@ export const routes = [
   ['GET', '/api/public/filter-options', () => product.getFilterOptions()],
   ['POST', '/api/public/cart/preview', ({ body }) => cart.preview(body)],
 
+  // ---------- Spring AI (TV2) ----------
+  ['GET', '/api/public/ai/search', ({ query }) => ai.search(query)],
+  ['GET', '/api/public/products/:id/similar', ({ params, query }) => ai.similar(params.id, query)],
+  ['POST', '/api/admin/ai/reindex', () => ai.reindex()],
+
   // ---------- Giỏ hàng (Customer) ----------
-  ['GET', '/api/customer/cart', () => cart.getCart()],
+  ['GET', '/api/customer/cart/items', () => cart.getCart()],
   ['POST', '/api/customer/cart/items', ({ body }) => cart.addItem(body)],
   ['PUT', '/api/customer/cart/items', ({ body }) => cart.updateItem(body)],
-  ['DELETE', '/api/customer/cart/items', ({ body }) => cart.removeItems(body)],
+  ['DELETE', '/api/customer/cart/items', ({ query }) => cart.removeItem(query)],
   ['POST', '/api/customer/cart/merge', ({ body }) => cart.merge(body)],
 
   // ---------- Đơn hàng (Customer) ----------
@@ -90,10 +97,10 @@ export const routes = [
   ['PUT', '/api/staff/ship-costs/:id', ({ params, body }) => staff.updateShipCost(params.id, body.priceShip)],
 
   // ---------- Staff: khuyến mãi ----------
-  ['GET', '/api/staff/promotions', ({ query }) => staff.listPromotions(query)],
+  ['GET', '/api/staff/promotions', () => staff.listPromotions()],
+  ['GET', '/api/staff/promotions/:id', ({ params }) => staff.getPromotion(params.id)],
   ['POST', '/api/staff/promotions', ({ body }) => staff.savePromotion({ ...body, promotionId: null })],
   ['PUT', '/api/staff/promotions/:id', ({ params, body }) => staff.savePromotion({ ...body, promotionId: params.id })],
-  ['PUT', '/api/staff/promotions/:id/status', ({ params, body }) => staff.setPromotionStatus(params.id, body.status)],
 
   // ---------- Staff: khách hàng, dashboard, thống kê ----------
   ['GET', '/api/staff/customers', ({ query }) => staff.listCustomers(query)],
@@ -101,13 +108,11 @@ export const routes = [
   ['POST', '/api/staff/customers/:id/lock', ({ params, body }) => staff.lockUser(params.id, body.reason)],
   ['POST', '/api/staff/customers/:id/unlock', ({ params }) => staff.unlockUser(params.id)],
   ['GET', '/api/staff/dashboard', () => stats.getDashboard()],
-  ['GET', '/api/staff/statistics/revenue', ({ query }) => stats.getRevenueStats(query)],
-  ['GET', '/api/staff/statistics/inventory', ({ query }) => stats.getInventoryStats(query)],
-  ['GET', '/api/staff/statistics/best-sellers', ({ query }) => stats.getBestSellerStats(query)],
-  ['GET', '/api/staff/statistics/promotions', ({ query }) => stats.getPromotionStats(query)],
+  ['GET', '/api/staff/statistics', ({ query }) => stats.getStatistics(query)],
 
   // ---------- Admin ----------
   ['GET', '/api/admin/staffs', ({ query }) => admin.listStaffs(query)],
+  ['GET', '/api/admin/staffs/:id', ({ params }) => admin.getStaff(params.id)],
   ['POST', '/api/admin/staffs', ({ body }) => admin.saveStaff({ ...body, userId: null })],
   ['PUT', '/api/admin/staffs/:id', ({ params, body }) => admin.saveStaff({ ...body, userId: params.id })],
   ['POST', '/api/admin/staffs/:id/lock', ({ params, body }) => admin.setStaffStatus(params.id, false, body.reason)],

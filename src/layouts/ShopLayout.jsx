@@ -97,7 +97,8 @@ function Header() {
           <Link to="/products?category=CAT002" className={isCat('CAT002') ? 'active' : ''}>Túi xách</Link>
           <Link to="/products?category=CAT003" className={isCat('CAT003') ? 'active' : ''}>Balo</Link>
           <Link to="/products" className={path === '/products' && !query.category && !query.onSale ? 'active' : ''}>Tất cả sản phẩm</Link>
-          <Link to="/products?onSale=1" className={`nav-right ${query.onSale ? 'active' : ''}`}>Đang khuyến mãi</Link>
+          <Link to="/ai-search" className={`nav-right ${path === '/ai-search' ? 'active' : ''}`}>Tìm bằng AI</Link>
+          <Link to="/products?onSale=1" className={query.onSale ? 'active' : ''} style={{ color: 'var(--accent-dark)', fontWeight: 600 }}>Đang khuyến mãi</Link>
         </div>
       </nav>
     </header>

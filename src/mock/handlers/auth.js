@@ -27,9 +27,18 @@ export async function login({ email, password }) {
   return auth;
 }
 
+/** POST /api/auth/refresh  body: { refreshToken } → AuthResponse mới */
+export async function refresh({ refreshToken } = {}) {
+  const userId = (refreshToken || '').startsWith('mock-refresh.') ? refreshToken.slice('mock-refresh.'.length) : null;
+  const u = userId && byId.user(userId);
+  if (!u) fail(401, 'Refresh token không hợp lệ hoặc đã hết hạn');
+  if (!u.status) fail(403, 'Tài khoản đã bị khóa');
+  return { accessToken: `mock.${u.userId}`, refreshToken: `mock-refresh.${u.userId}`, tokenType: 'Bearer', expiresIn: 900, user: toUserResponse(u) };
+}
+
 /** POST /api/auth/logout  body: { refreshToken } */
 export async function logout() {
-  return { message: 'Đã đăng xuất' };
+  return { message: 'Đăng xuất thành công' };
 }
 
 /** POST /api/auth/register  → gửi email xác thực (link hạn 30 phút) */
@@ -67,11 +76,11 @@ export async function resetPassword({ token, newPassword }) {
   return { message: 'Đặt lại mật khẩu thành công. Vui lòng đăng nhập lại' };
 }
 
-/** POST /api/auth/change-password  body: { oldPassword, newPassword } */
-export async function changePassword({ oldPassword, newPassword }) {
-  if (!oldPassword) fail(400, 'Vui lòng nhập mật khẩu hiện tại');
+/** POST /api/auth/change-password  body: { currentPassword, newPassword }  (ChangePasswordRequest) */
+export async function changePassword({ currentPassword, newPassword }) {
+  if (!currentPassword) fail(400, 'Vui lòng nhập mật khẩu hiện tại');
   if ((newPassword || '').length < 8) fail(400, 'Mật khẩu mới tối thiểu 8 ký tự');
-  if (newPassword === oldPassword) fail(400, 'Mật khẩu mới phải khác mật khẩu hiện tại');
+  if (newPassword === currentPassword) fail(400, 'Mật khẩu mới phải khác mật khẩu hiện tại');
   return { message: 'Đổi mật khẩu thành công. Vui lòng đăng nhập lại' };
 }
 

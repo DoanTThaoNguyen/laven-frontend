@@ -11,7 +11,7 @@ import { useToast } from '../../store/hooks.js';
 import { fmtDate, todayStr, APPLY_TYPE, DISCOUNT_TYPE, discountText, money } from '../../utils/format.js';
 
 function PromoModal({ p, onClose, onSave }) {
-  const [f, setF] = useState(p || { name: '', description: '', applyType: 'ORDER', code: '', discountType: 'PERCENT', discountValue: '', minOrderValue: 0, maxDiscountValue: 0, startDate: todayStr(), endDate: '', maxOrderUsage: '', status: true, brands: [], categories: [], products: [] });
+  const [f, setF] = useState(p || { name: '', description: '', applyType: 'ORDER', code: '', discountType: 'PERCENT', discountValue: '', minOrderValue: 0, maxDiscountValue: 0, startDate: todayStr(), endDate: '', maxOrderUsage: '', status: true, brands: [], categoryIds: [], productIds: [] });
   const [err, setErr] = useState('');
   const [pq, setPq] = useState('');
   const opts = useAsync(() => getFilterOptions(), []);
@@ -46,13 +46,13 @@ function PromoModal({ p, onClose, onSave }) {
           <div className="full stack">
             <div className="alert alert-info small"><Icon name="info" size={16} /> Sản phẩm thuộc phạm vi nếu khớp thương hiệu, loại hoặc được chọn riêng. Chọn cả thương hiệu và loại thì phải khớp cả hai. Mỗi sản phẩm chỉ lấy mức giảm cao nhất.</div>
             <Field label="Thương hiệu"><div className="chips">{opts.data?.brands.map((b) => <button key={b} type="button" className={`chip ${f.brands.includes(b) ? 'active' : ''}`} onClick={() => toggle('brands', b)}>{b}</button>)}</div></Field>
-            <Field label="Loại sản phẩm"><div className="chips">{cats.data?.map((c) => <button key={c.categoryId} type="button" className={`chip ${f.categories.includes(c.categoryId) ? 'active' : ''}`} onClick={() => toggle('categories', c.categoryId)}>{c.categoryName}</button>)}</div></Field>
+            <Field label="Loại sản phẩm"><div className="chips">{cats.data?.map((c) => <button key={c.categoryId} type="button" className={`chip ${f.categoryIds.includes(c.categoryId) ? 'active' : ''}`} onClick={() => toggle('categoryIds', c.categoryId)}>{c.categoryName}</button>)}</div></Field>
             <Field label="Sản phẩm cụ thể">
-              <div className="chips mb-8">{f.products.map((id) => { const x = prods.data?.find((y) => y.productId === id); return <button key={id} type="button" className="chip active" onClick={() => toggle('products', id)}>{x ? `${x.brand} ${x.productName}` : id} <Icon name="x" size={12} /></button>; })}</div>
+              <div className="chips mb-8">{f.productIds.map((id) => { const x = prods.data?.find((y) => y.productId === id); return <button key={id} type="button" className="chip active" onClick={() => toggle('productIds', id)}>{x ? `${x.brand} ${x.productName}` : id} <Icon name="x" size={12} /></button>; })}</div>
               <input className="input input-sm" placeholder="Gõ để tìm và thêm sản phẩm…" value={pq} onChange={(e) => setPq(e.target.value)} />
               {pq && <div className="card mt-8" style={{ maxHeight: 160, overflow: 'auto' }}>
-                {prods.data?.filter((x) => x.displayName.toLowerCase().includes(pq.toLowerCase()) && !f.products.includes(x.productId)).slice(0, 8).map((x) => (
-                  <div key={x.productId} className="chat-list-item" style={{ padding: '8px 12px' }} onClick={() => { toggle('products', x.productId); setPq(''); }}><span className="small">{x.displayName}</span></div>
+                {prods.data?.filter((x) => x.displayName.toLowerCase().includes(pq.toLowerCase()) && !f.productIds.includes(x.productId)).slice(0, 8).map((x) => (
+                  <div key={x.productId} className="chat-list-item" style={{ padding: '8px 12px' }} onClick={() => { toggle('productIds', x.productId); setPq(''); }}><span className="small">{x.displayName}</span></div>
                 ))}
               </div>}
             </Field>
@@ -67,7 +67,15 @@ function PromoModal({ p, onClose, onSave }) {
 export default function PromotionsAdminPage({ query }) {
   const f = query;
   const set = (p) => navigate('/admin/promotions' + buildQuery({ ...f, ...p }));
-  const { data, loading, reload } = useAsync(() => listPromotions(f), [JSON.stringify(f)]);
+  // Backend trả toàn bộ khuyến mãi công khai → lọc theo loại / trạng thái / từ khóa ngay trên giao diện
+  const all = useAsync(() => listPromotions(), []);
+  const { loading, reload } = all;
+  const kwLower = (f.keyword || '').toLowerCase();
+  const data = (all.data || [])
+    .filter((p) => !f.applyType || p.applyType === f.applyType)
+    .filter((p) => (f.status === 'on' ? p.status : f.status === 'off' ? !p.status : true))
+    .filter((p) => !kwLower || p.name.toLowerCase().includes(kwLower) || (p.code || '').toLowerCase().includes(kwLower))
+    .sort((a, b) => String(b.startDate).localeCompare(String(a.startDate)));
   const toast = useToast();
   const [modal, setModal] = useState(null);
   const [kw, setKw] = useState(f.keyword || '');
@@ -89,22 +97,22 @@ export default function PromotionsAdminPage({ query }) {
         {loading ? <Spinner /> : !data.length ? <Empty icon="tag" title="Chưa có khuyến mãi" /> : (
           <>
             <table className="table">
-              <thead><tr><th>Chương trình</th><th>Loại</th><th>Mã</th><th>Mức giảm</th><th>Thời gian</th><th className="right">Đã dùng</th><th>Trạng thái</th><th /></tr></thead>
+              <thead><tr><th>Chương trình</th><th>Loại</th><th>Mã</th><th>Mức giảm</th><th>Thời gian</th><th className="right">Số khách tối đa</th><th>Trạng thái</th><th /></tr></thead>
               <tbody>
                 {paged.items.map((p) => {
                   const [tone, label] = stateOf(p);
                   return (
                     <tr key={p.promotionId}>
-                      <td><div className="bold small">{p.name}</div><div className="xs muted">{p.applyType === 'PRODUCT' ? [p.brands.join(', '), p.categories.join(', '), p.products.length ? `${p.products.length} SP` : ''].filter(Boolean).join(' · ') || 'Chưa chọn phạm vi' : p.minOrderValue ? `Đơn từ ${money(p.minOrderValue)}` : 'Không yêu cầu tối thiểu'}</div></td>
+                      <td><div className="bold small">{p.name}</div><div className="xs muted">{p.applyType === 'PRODUCT' ? [(p.brands || []).join(', '), (p.categoryIds || []).join(', '), p.productIds?.length ? `${p.productIds.length} SP` : ''].filter(Boolean).join(' · ') || 'Chưa chọn phạm vi' : p.minOrderValue ? `Đơn từ ${money(p.minOrderValue)}` : 'Không yêu cầu tối thiểu'}</div></td>
                       <td><Badge tone="info" plain>{APPLY_TYPE[p.applyType]}</Badge></td>
                       <td className="mono bold">{p.code || '—'}</td>
                       <td className="small">{discountText(p)}</td>
                       <td className="small nowrap">{fmtDate(p.startDate)} – {fmtDate(p.endDate)}</td>
-                      <td className="right small">{p.applyType === 'PRODUCT' ? '—' : `${p.used}${p.maxOrderUsage ? '/' + p.maxOrderUsage : ''}`}</td>
+                      <td className="right small">{p.applyType === 'PRODUCT' ? '—' : p.maxOrderUsage ?? 'Không giới hạn'}</td>
                       <td><Badge tone={tone}>{label}</Badge></td>
                       <td className="right nowrap">
                         <button className="btn btn-ghost btn-sm" onClick={() => setModal({ p })}><Icon name="edit" size={16} /></button>
-                        <button className="btn btn-ghost btn-sm" title={p.status ? 'Tắt' : 'Bật'} onClick={async () => { await setPromotionStatus(p.promotionId, !p.status); toast.success(p.status ? 'Đã tắt khuyến mãi' : 'Đã bật khuyến mãi'); reload(); }}>
+                        <button className="btn btn-ghost btn-sm" title={p.status ? 'Tắt' : 'Bật'} onClick={async () => { try { await setPromotionStatus(p, !p.status); toast.success(p.status ? 'Đã tắt khuyến mãi' : 'Đã bật khuyến mãi'); reload(); } catch (e) { toast.error(e.message); } }}>
                           <Icon name={p.status ? 'lock' : 'unlock'} size={16} />
                         </button>
                       </td>

@@ -29,7 +29,9 @@ export default function RegisterPage() {
     ev.preventDefault();
     if (!validate()) return;
     setBusy(true); setServerError('');
-    try { const r = await register(f); setDone(r.message); } catch (e) { setServerError(e.message); } finally { setBusy(false); }
+    // RegisterRequest: email, phone, password, fullName, dateOfBirth ("yyyy-MM-dd" hoặc null), gender
+    const body = { email: f.email.trim(), phone: f.phone || null, password: f.password, fullName: f.fullName, dateOfBirth: f.dateOfBirth || null, gender: f.gender || null };
+    try { const r = await register(body); setDone(r.message); } catch (e) { setServerError(e.message); } finally { setBusy(false); }
   }
 
   if (done) {

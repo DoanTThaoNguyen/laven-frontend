@@ -244,17 +244,14 @@ export async function getMyPromotions() {
   const me = currentUser();
   requireRole(me, 'CUSTOMER');
   const today = todayStr();
+  // [TV2] Giống PromotionService.listForCustomer: mã ORDER/SHIPPING đang hiệu lực (status, trong thời gian),
+  // công khai hoặc dành riêng cho khách này, và khách CHƯA dùng. Trả PromotionResponse (không có used/expired...).
   return db.promotions
     .filter((p) => p.code && p.code !== 'KM00000000' && p.applyType !== 'PRODUCT')
-    .filter((p) => p.customerId === me.userId || (!p.customerId && p.status && p.endDate >= today))
-    .map((p) => ({
-      ...p,
-      used: usedBy(p.promotionId, me.userId),
-      expired: p.endDate < today,
-      notStarted: p.startDate > today,
-      isPrivate: !!p.customerId,
-    }))
-    .sort((a, b) => Number(b.isPrivate) - Number(a.isPrivate) || a.endDate.localeCompare(b.endDate));
+    .filter((p) => p.status && p.startDate <= today && p.endDate >= today)
+    .filter((p) => !p.customerId || p.customerId === me.userId)
+    .filter((p) => !usedBy(p.promotionId, me.userId))
+    .map((p) => ({ ...p, brands: [], categoryIds: [], productIds: [] }));
 }
 
 export { toDate };

@@ -132,206 +132,94 @@ export async function getDashboard() {
   };
 }
 
-// ======================= THỐNG KÊ: DOANH THU =======================
-/** GET /api/staff/statistics/revenue?from=&to= */
-export async function getRevenueStats(q) {
-  staff();
-  const { from, to } = range(q);
-  const calc = (f, t) => {
-    const os = db.orders.filter((o) => inRange(o.finalizedAt, f, t));
-    const gross = sum(os, (o) => o.totalAmount);
-    const refunded = sum(os, refundDone);
-    return { os, gross, refunded, revenue: gross - refunded };
-  };
-  const cur = calc(from, to);
-  // Kỳ trước cùng độ dài để so sánh
-  const len = Math.round((new Date(to) - new Date(from)) / 86400000) + 1;
-  const prevTo = ymd(addDays(from + 'T00:00:00', -1));
-  const prevFrom = ymd(addDays(from + 'T00:00:00', -len));
-  const prev = calc(prevFrom, prevTo);
+// =====================================================================
+// [TV2] UC31 – GET /api/staff/statistics?year=&month=&top=
+// Giống StatisticsService.getStatistics của backend (một API trả StatisticsResponse).
+// =====================================================================
+const LOW_STOCK_THRESHOLD = 5;
+const DEFAULT_TOP = 10;
+const MAX_TOP = 50;
+const REVENUE_STATUSES = ['COMPLETED', 'RETURNED'];
+const ORDER_STATUSES = ['PENDING', 'CONFIRMED', 'SHIPPING', 'DELIVERED', 'COMPLETED', 'CANCELLED', 'DELIVERY_FAILED', 'RETURNED'];
+const RETURN_TYPES = ['FAILED_DELIVERY', 'CUSTOMER_RETURN'];
+const fail400 = (message) => { const e = new Error(message); e.status = 400; throw e; };
 
-  const b = buckets(from, to);
-  const map = Object.fromEntries(b.list.map((x) => [x.key, { ...x, revenue: 0, orders: 0, refunded: 0 }]));
-  cur.os.forEach((o) => {
-    const x = map[b.keyOf(o.finalizedAt)];
-    if (!x) return;
-    const r = refundDone(o);
-    x.revenue += o.totalAmount - r; x.refunded += r; x.orders += 1;
-  });
-
-  const cats = {};
-  detailsOf(cur.os.map((o) => o.orderId)).forEach((d) => {
-    const v = byId.variant(d.variantId);
-    const { c } = productInfo(v?.productId);
-    const k = c?.categoryId || '—';
-    cats[k] ||= { categoryId: k, categoryName: c?.categoryName || 'Khác', revenue: 0, qty: 0 };
-    const back = returnedQty(d.orderId, d.variantId, d.colorId);
-    cats[k].revenue += d.subtotal - back * d.unitPrice;
-    cats[k].qty += d.quantity - back;
-  });
-
-  const pays = {};
-  cur.os.forEach((o) => {
-    pays[o.paymentMethod] ||= { method: o.paymentMethod, revenue: 0, orders: 0 };
-    pays[o.paymentMethod].revenue += o.totalAmount - refundDone(o);
-    pays[o.paymentMethod].orders += 1;
-  });
-
-  return {
-    from, to, unit: b.unit,
-    summary: {
-      revenue: cur.revenue,
-      gross: cur.gross,
-      refunded: cur.refunded,
-      orders: cur.os.length,
-      avgOrderValue: cur.os.length ? Math.round(cur.revenue / cur.os.length) : 0,
-      productTotal: sum(cur.os, (o) => o.productTotal),
-      shippingFee: sum(cur.os, (o) => o.shippingFee),
-      discount: sum(cur.os, (o) => o.discountAmount),
-      provisional: sum(db.orders.filter((o) => o.orderStatus === 'COMPLETED' && !o.finalizedAt), (o) => o.totalAmount),
-      prevRevenue: prev.revenue,
-      prevOrders: prev.os.length,
-      prevFrom, prevTo,
-    },
-    series: Object.values(map),
-    byCategory: Object.values(cats).sort((a, b2) => b2.revenue - a.revenue),
-    byPaymentMethod: Object.values(pays),
-  };
+/** refundAmount chỉ tính khi phiếu khách trả đã RECEIVED, hoặc NOT_RECEIVED đã APPROVED */
+function countedReturn(r) {
+  return !!r && r.returnType === 'CUSTOMER_RETURN'
+    && (r.status === 'RECEIVED' || (r.returnReason === 'NOT_RECEIVED' && r.status === 'APPROVED'));
 }
 
-// ======================= THỐNG KÊ: TỒN KHO =======================
-/** GET /api/staff/statistics/inventory?threshold=5&category= */
-export async function getInventoryStats(q = {}) {
+export async function getStatistics(q = {}) {
   staff();
-  const threshold = q.threshold === undefined || q.threshold === '' ? 5 : Number(q.threshold);
-  const since = ymd(addDays(new Date(), -30));
-  const recent = new Set(db.orders.filter((o) => o.orderStatus !== 'CANCELLED' && day(o.createdAt) >= since).map((o) => o.orderId));
-  const sold30 = {};
-  db.orderDetails.forEach((d) => { if (recent.has(d.orderId)) sold30[`${d.variantId}|${d.colorId}`] = (sold30[`${d.variantId}|${d.colorId}`] || 0) + d.quantity; });
+  let year = q.year == null || q.year === '' ? null : Number(q.year);
+  let month = q.month == null || q.month === '' ? null : Number(q.month);
+  if (year == null && month == null) { const t = todayStr(); year = Number(t.slice(0, 4)); month = Number(t.slice(5, 7)); }
+  if (year == null || month == null) fail400('Vui lòng nhập cả năm và tháng');
+  if (month < 1 || month > 12) fail400('Tháng phải từ 1 đến 12');
+  if (year < 2000 || year > 9999) fail400('Năm không hợp lệ');
+  const top = q.top == null || q.top === '' ? DEFAULT_TOP : Number(q.top);
+  if (top < 1 || top > MAX_TOP) fail400('Số sản phẩm bán chạy phải từ 1 đến ' + MAX_TOP);
+  const ym = `${year}-${String(month).padStart(2, '0')}`;
+  const inMonth = (s) => !!s && String(s).slice(0, 7) === ym;
+  const recordOf = (orderId) => db.returnRecords.find((r) => r.orderId === orderId);
 
-  const rows = [];
-  db.colorStocks.forEach((s) => {
-    const v = byId.variant(s.variantId);
-    const info = productInfo(v?.productId);
-    if (!info.p || !info.p.status || !info.c?.status) return;
-    if (q.category && info.p.categoryId !== q.category) return;
-    rows.push({ s, v, ...info, sold: sold30[`${s.variantId}|${s.colorId}`] || 0 });
+  // Doanh thu đã chốt tháng M
+  const finalized = db.orders.filter((o) => inMonth(o.finalizedAt) && REVENUE_STATUSES.includes(o.orderStatus));
+  let finalizedRevenue = 0, finalizedRefundAmount = 0;
+  for (const o of finalized) {
+    const r = recordOf(o.orderId);
+    const refund = countedReturn(r) ? (r.refundAmount || 0) : 0;
+    finalizedRevenue += o.totalAmount - refund;
+    finalizedRefundAmount += refund;
+  }
+  // Tạm tính: COMPLETED chưa chốt sổ (mọi thời điểm)
+  const provisional = db.orders.filter((o) => o.orderStatus === 'COMPLETED' && !o.finalizedAt);
+
+  // Bán chạy: Σ(mua − trả) của đơn chốt sổ trong tháng
+  const ids = new Set(finalized.map((o) => o.orderId));
+  const productOfVariant = (variantId) => byId.product(byId.variant(variantId)?.productId);
+  const sold = new Map();
+  for (const d of db.orderDetails.filter((x) => ids.has(x.orderId))) {
+    const p = productOfVariant(d.variantId);
+    if (!p) continue;
+    const cur = sold.get(p.productId) || { productId: p.productId, productName: p.productName, soldQuantity: 0, returnedQuantity: 0 };
+    cur.soldQuantity += d.quantity;
+    sold.set(p.productId, cur);
+  }
+  for (const it of db.returnItems.filter((x) => ids.has(x.orderId) && countedReturn(recordOf(x.orderId)))) {
+    const p = productOfVariant(it.variantId);
+    if (p && sold.has(p.productId)) sold.get(p.productId).returnedQuantity += it.quantity;
+  }
+  const bestSellers = [...sold.values()]
+    .map((b) => ({ ...b, netQuantity: b.soldQuantity - b.returnedQuantity }))
+    .filter((b) => b.netQuantity > 0)
+    .sort((a, b) => b.netQuantity - a.netQuantity)
+    .slice(0, top);
+
+  // Sắp hết hàng: stock ≤ 5 của sản phẩm và danh mục đang bán
+  const lowStocks = db.colorStocks
+    .filter((cs) => cs.stock <= LOW_STOCK_THRESHOLD)
+    .map((cs) => ({ cs, v: byId.variant(cs.variantId) }))
+    .map((x) => ({ ...x, p: x.v && byId.product(x.v.productId) }))
+    .filter((x) => x.p && x.p.status && byId.category(x.p.categoryId)?.status)
+    .sort((a, b) => a.cs.stock - b.cs.stock)
+    .map(({ cs, v, p }) => ({ productId: p.productId, productName: p.productName, variantId: v.variantId, size: v.size, colorId: cs.colorId, colorName: byId.color(cs.colorId)?.name, stock: cs.stock }));
+
+  // Số đơn theo trạng thái (toàn hệ thống)
+  const orderCountByStatus = Object.fromEntries(ORDER_STATUSES.map((st) => [st, db.orders.filter((o) => o.orderStatus === st).length]));
+
+  // Chi phí ship chiều về theo loại phiếu, phiếu tạo trong tháng M và hàng thực sự gửi về
+  const returnCosts = RETURN_TYPES.map((type) => {
+    const list = db.returnRecords.filter((r) => inMonth(r.createdAt) && r.returnType === type
+      && (type === 'FAILED_DELIVERY' || ['IN_TRANSIT', 'RECEIVED'].includes(r.status)));
+    return { returnType: type, recordCount: list.length, totalReturnShippingCost: sum(list, (r) => r.returnShippingCost) };
   });
-
-  const cats = {};
-  rows.forEach((r) => {
-    const k = r.c.categoryId;
-    cats[k] ||= { categoryId: k, categoryName: r.c.categoryName, units: 0, skus: 0, value: 0, low: 0 };
-    cats[k].units += r.s.stock; cats[k].skus += 1; cats[k].value += r.s.stock * r.salePrice;
-    if (r.s.stock <= threshold) cats[k].low += 1;
-  });
-
-  const low = rows.filter((r) => r.s.stock <= threshold)
-    .sort((a, b) => a.s.stock - b.s.stock || b.sold - a.sold)
-    .map((r) => ({
-      variantId: r.s.variantId, colorId: r.s.colorId, stock: r.s.stock, size: r.v.size,
-      colorName: byId.color(r.s.colorId)?.name, product: lightProduct(r.p.productId, r.s.colorId),
-      sold30: r.sold,
-      daysLeft: r.sold > 0 ? Math.floor(r.s.stock / (r.sold / 30)) : null, // ước tính số ngày còn bán được
-    }));
 
   return {
-    threshold,
-    summary: {
-      products: new Set(rows.map((r) => r.p.productId)).size,
-      skus: rows.length,
-      units: sum(rows, (r) => r.s.stock),
-      stockValue: sum(rows, (r) => r.s.stock * r.salePrice),     // theo giá bán
-      costValue: sum(rows, (r) => r.s.stock * r.p.originalPrice), // theo giá nhập
-      outOfStock: rows.filter((r) => r.s.stock === 0).length,
-      lowStock: rows.filter((r) => r.s.stock > 0 && r.s.stock <= threshold).length,
-    },
-    byCategory: Object.values(cats).sort((a, b) => b.value - a.value),
-    lowStock: low,
-  };
-}
-
-// ======================= THỐNG KÊ: BÁN CHẠY =======================
-/** GET /api/staff/statistics/best-sellers?from=&to=&category=&limit=20 */
-export async function getBestSellerStats(q = {}) {
-  staff();
-  const { from, to } = range(q);
-  const limit = Number(q.limit) || 20;
-  const os = db.orders.filter((o) => inRange(o.finalizedAt, from, to));
-  const map = {};
-  detailsOf(os.map((o) => o.orderId)).forEach((d) => {
-    const v = byId.variant(d.variantId);
-    const p = v && byId.product(v.productId);
-    if (!p || (q.category && p.categoryId !== q.category)) return;
-    const back = returnedQty(d.orderId, d.variantId, d.colorId);
-    map[p.productId] ||= { productId: p.productId, qty: 0, revenue: 0, orders: new Set() };
-    map[p.productId].qty += d.quantity - back;
-    map[p.productId].revenue += d.subtotal - back * d.unitPrice;
-    map[p.productId].orders.add(d.orderId);
-  });
-  const all = Object.values(map).filter((x) => x.qty > 0).sort((a, b) => b.qty - a.qty || b.revenue - a.revenue);
-  const stockOfProduct = (pid) => sum(db.colorStocks.filter((s) => byId.variant(s.variantId)?.productId === pid), (s) => s.stock);
-  return {
-    from, to,
-    totalQty: sum(all, (x) => x.qty),
-    totalRevenue: sum(all, (x) => x.revenue),
-    productCount: all.length,
-    items: all.slice(0, limit).map((x) => ({
-      product: lightProduct(x.productId), qty: x.qty, revenue: x.revenue, orders: x.orders.size, stock: stockOfProduct(x.productId),
-    })),
-  };
-}
-
-// ======================= THỐNG KÊ: KHUYẾN MÃI =======================
-/** GET /api/staff/statistics/promotions?from=&to=  (theo ngày tạo đơn, bỏ đơn đã hủy) */
-export async function getPromotionStats(q = {}) {
-  staff();
-  const { from, to } = range(q);
-  const os = db.orders.filter((o) => o.orderStatus !== 'CANCELLED' && inRange(o.createdAt, from, to));
-  const stat = {};
-  const hit = (id, orderId, discount, revenue) => {
-    stat[id] ||= { orders: new Set(), discount: 0, revenue: 0 };
-    stat[id].orders.add(orderId); stat[id].discount += discount; stat[id].revenue += revenue;
-  };
-  os.forEach((o) => {
-    if (o.orderPromotionId) hit(o.orderPromotionId, o.orderId, o.orderDiscount || 0, o.totalAmount);
-    if (o.shippingPromotionId) hit(o.shippingPromotionId, o.orderId, o.shippingDiscount || 0, o.totalAmount);
-  });
-  detailsOf(os.map((o) => o.orderId)).forEach((d) => {
-    if (!d.promotionId) return;
-    const { salePrice } = productInfo(byId.variant(d.variantId)?.productId);
-    hit(d.promotionId, d.orderId, Math.max(0, salePrice - d.unitPrice) * d.quantity, d.subtotal);
-  });
-
-  const items = db.promotions
-    .filter((p) => p.code !== 'KM00000000' && (stat[p.promotionId] || (p.startDate <= to && p.endDate >= from && !p.customerId)))
-    .map((p) => ({
-      promotionId: p.promotionId, name: p.name, code: p.code, applyType: p.applyType,
-      discountType: p.discountType, discountValue: p.discountValue, maxDiscountValue: p.maxDiscountValue,
-      startDate: p.startDate, endDate: p.endDate, status: p.status, isCompensation: !!p.customerId,
-      uses: stat[p.promotionId]?.orders.size || 0,
-      discountTotal: stat[p.promotionId]?.discount || 0,
-      revenue: stat[p.promotionId]?.revenue || 0,
-    }))
-    .sort((a, b) => b.discountTotal - a.discountTotal || b.uses - a.uses);
-
-  const byType = { PRODUCT: 0, ORDER: 0, SHIPPING: 0 };
-  items.forEach((i) => { byType[i.applyType] += i.discountTotal; });
-  const ordersWithPromo = new Set(Object.values(stat).flatMap((s) => [...s.orders])).size;
-  const comp = db.promotions.filter((p) => p.customerId && inRange(p.startDate, from, to));
-  const today = todayStr();
-
-  return {
-    from, to,
-    summary: {
-      totalDiscount: byType.PRODUCT + byType.ORDER + byType.SHIPPING,
-      byType,
-      orders: os.length,
-      ordersWithPromo,
-      activeNow: db.promotions.filter((p) => p.status && !p.customerId && p.code !== 'KM00000000' && p.startDate <= today && p.endDate >= today).length,
-      compensationIssued: comp.length,
-      compensationUsed: comp.filter((p) => db.orders.some((o) => o.orderPromotionId === p.promotionId)).length,
-    },
-    items,
+    year, month,
+    finalizedRevenue, finalizedOrderCount: finalized.length, finalizedRefundAmount,
+    provisionalRevenue: sum(provisional, (o) => o.totalAmount), provisionalOrderCount: provisional.length,
+    bestSellers, lowStocks, orderCountByStatus, returnCosts,
   };
 }

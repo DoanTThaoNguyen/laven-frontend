@@ -18,13 +18,15 @@ function StaffModal({ s, onClose, onSave }) {
     </>}>
       <div className="form-grid">
         <Field label="Họ tên" required><input className="input" value={f.fullName} onChange={set('fullName')} /></Field>
-        <Field label="Email" required hint="@gmail.com, không cần xác thực"><input className="input" value={f.email} onChange={set('email')} /></Field>
+        <Field label="Email" required hint={s ? 'Không đổi được email' : '@gmail.com, không cần xác thực'}><input className="input" value={f.email} onChange={set('email')} disabled={!!s} /></Field>
         <Field label="Số điện thoại"><input className="input" value={f.phone || ''} onChange={set('phone')} /></Field>
         <Field label="Ngày vào làm" required><input className="input" type="date" value={f.hireDate || ''} onChange={set('hireDate')} /></Field>
         <Field label="Ngày sinh"><input className="input" type="date" value={f.dateOfBirth || ''} onChange={set('dateOfBirth')} /></Field>
         <Field label="Giới tính"><select className="select" value={f.gender || ''} onChange={set('gender')}><option value="">—</option><option>Nam</option><option>Nữ</option><option>Khác</option></select></Field>
         {!s && <Field label="Mật khẩu ban đầu" required hint="Tối thiểu 8 ký tự" className="full"><input className="input" type="password" value={f.password} onChange={set('password')} /></Field>}
-        <Field label="Địa chỉ" className="full"><input className="input" value={f.addressLine || ''} onChange={set('addressLine')} /></Field>
+        <Field label="Số nhà, tên đường" className="full"><input className="input" value={f.addressLine || ''} onChange={set('addressLine')} /></Field>
+        <Field label="Phường/Xã"><input className="input" value={f.ward || ''} onChange={set('ward')} /></Field>
+        <Field label="Tỉnh/Thành phố"><input className="input" value={f.city || ''} onChange={set('city')} /></Field>
       </div>
       {err && <div className="alert alert-danger mt-16">{err}</div>}
     </Modal>
@@ -32,7 +34,7 @@ function StaffModal({ s, onClose, onSave }) {
 }
 
 export function StaffsPage() {
-  const { data, loading, reload } = useAsync(() => listStaffs({}), []);
+  const { data, loading, reload } = useAsync(() => listStaffs(), []);
   const { user } = useAuth();
   const toast = useToast();
   const [modal, setModal] = useState(null);
@@ -109,16 +111,15 @@ export function CompensationPage() {
           {list.loading ? <Spinner /> : (
             <>
               <table className="table">
-                <thead><tr><th>Mã</th><th>Khách hàng</th><th>Mức giảm</th><th>Hạn dùng</th><th>Đơn bị hủy</th><th>Trạng thái</th><th /></tr></thead>
+                <thead><tr><th>Mã</th><th>Mã khách hàng</th><th>Mức giảm</th><th>Hạn dùng</th><th>Trạng thái</th><th /></tr></thead>
                 <tbody>
                   {paged.items.map((p) => (
                     <tr key={p.promotionId}>
                       <td className="mono bold">{p.code}</td>
-                      <td className="small">{p.customer.fullName}<div className="xs muted">{p.customer.email}</div></td>
+                      <td className="mono small">{p.customerId}</td>
                       <td className="small">{discountText(p)}</td>
                       <td className="small nowrap">{fmtDate(p.endDate)}</td>
-                      <td className="mono xs">{p.sourceOrder || '—'}</td>
-                      <td>{p.used ? <Badge tone="info">Đã dùng</Badge> : p.endDate < todayStr() ? <Badge tone="neutral">Hết hạn</Badge> : p.status ? <Badge tone="success">Còn hiệu lực</Badge> : <Badge tone="neutral">Tắt</Badge>}</td>
+                      <td>{!p.status ? <Badge tone="neutral">Tắt / đã dùng hết lượt</Badge> : p.endDate < todayStr() ? <Badge tone="neutral">Hết hạn</Badge> : <Badge tone="success">Còn hiệu lực</Badge>}</td>
                       <td><button className="btn btn-ghost btn-sm" onClick={() => setEdit({ ...p })}><Icon name="edit" size={16} /></button></td>
                     </tr>
                   ))}

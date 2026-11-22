@@ -25,7 +25,9 @@ export function ProfilePage({ inAdmin }) {
     e.preventDefault();
     setBusy(true);
     try {
-      const u = await updateMe(f);
+      // UpdateProfileRequest: chỉ gửi các trường được sửa (không gửi email, role, status)
+      const { phone, fullName, addressLine, ward, city, dateOfBirth, gender } = f;
+      const u = await updateMe({ phone, fullName, addressLine, ward, city, dateOfBirth: dateOfBirth || null, gender: gender || null });
       setUser(u); // cập nhật Redux + phiên đã lưu
       toast.success('Đã cập nhật thông tin');
     } catch (x) { toast.error(x.message); } finally { setBusy(false); }
@@ -64,13 +66,13 @@ export function ProfilePage({ inAdmin }) {
 export function ChangePasswordPage({ inAdmin }) {
   const { setUser } = useAuth();
   const toast = useToast();
-  const [f, setF] = useState({ oldPassword: '', newPassword: '', confirm: '' });
+  const [f, setF] = useState({ currentPassword: '', newPassword: '', confirm: '' });
   const [err, setErr] = useState('');
   async function submit(e) {
     e.preventDefault(); setErr('');
     if (f.newPassword !== f.confirm) { setErr('Mật khẩu nhập lại không khớp'); return; }
     try {
-      const r = await changePassword(f);
+      const r = await changePassword({ currentPassword: f.currentPassword, newPassword: f.newPassword }); // ChangePasswordRequest
       toast.success(r.message);
       setUser(null);
       navigate('/login');
@@ -81,7 +83,7 @@ export function ChangePasswordPage({ inAdmin }) {
       {!inAdmin && <><h1 className="page-title">Đổi mật khẩu</h1><p className="page-sub">Sau khi đổi, mọi phiên đăng nhập cũ sẽ bị đăng xuất.</p></>}
       <form className="card" style={{ maxWidth: 520 }} onSubmit={submit}>
         <div className="card-body stack" style={{ gap: 16 }}>
-          <Field label="Mật khẩu hiện tại" required><input className="input" type="password" value={f.oldPassword} onChange={(e) => setF({ ...f, oldPassword: e.target.value })} /></Field>
+          <Field label="Mật khẩu hiện tại" required><input className="input" type="password" value={f.currentPassword} onChange={(e) => setF({ ...f, currentPassword: e.target.value })} /></Field>
           <Field label="Mật khẩu mới" required hint="Tối thiểu 8 ký tự, khác mật khẩu hiện tại"><input className="input" type="password" value={f.newPassword} onChange={(e) => setF({ ...f, newPassword: e.target.value })} /></Field>
           <Field label="Nhập lại mật khẩu mới" required><input className="input" type="password" value={f.confirm} onChange={(e) => setF({ ...f, confirm: e.target.value })} /></Field>
           {err && <div className="alert alert-danger"><Icon name="alert" size={18} /> {err}</div>}
@@ -98,21 +100,21 @@ export function MyPromotionsPage() {
   return (
     <AccountShell>
       <h1 className="page-title">Mã khuyến mãi của tôi</h1>
-      <p className="page-sub">Gồm mã công khai còn dùng được và mã bồi thường dành riêng cho bạn. Mỗi mã chỉ dùng 1 lần.</p>
+      <p className="page-sub">Các mã bạn đang dùng được: mã công khai còn hạn và mã bồi thường dành riêng cho bạn. Mỗi mã chỉ dùng 1 lần; mã đã dùng sẽ không hiện ở đây.</p>
       {loading ? <Spinner /> : !data.length ? <div className="card"><Empty icon="gift" title="Chưa có mã khuyến mãi" /></div> : (
         <div className="grid-2">
-          {data.map((p) => {
-            const off = p.used || p.expired || !p.status;
+          {[...data].sort((a, b) => Number(!!b.customerId) - Number(!!a.customerId) || String(a.endDate).localeCompare(String(b.endDate))).map((p) => {
+            const isPrivate = !!p.customerId; // PromotionResponse.customerId khác null = mã riêng (bồi thường)
             return (
-              <div key={p.promotionId} className="promo-card" style={off ? { opacity: .55 } : undefined}>
-                <div className={`left ${p.isPrivate ? 'private' : ''}`}>
+              <div key={p.promotionId} className="promo-card">
+                <div className={`left ${isPrivate ? 'private' : ''}`}>
                   <b>{p.discountType === 'PERCENT' ? `${p.discountValue}%` : `${Math.round(p.discountValue / 1000)}K`}</b>
                   <span className="xs" style={{ opacity: .85 }}>{APPLY_TYPE[p.applyType]}</span>
                 </div>
                 <div className="right stack-sm">
                   <div className="row-between">
                     <span className="mono bold" style={{ fontSize: 15, letterSpacing: '.05em' }}>{p.code}</span>
-                    {p.isPrivate && <span className="badge badge-accent plain">Dành riêng cho bạn</span>}
+                    {isPrivate && <span className="badge badge-accent plain">Dành riêng cho bạn</span>}
                   </div>
                   <div className="small">{p.name}</div>
                   <div className="xs muted">
@@ -121,8 +123,8 @@ export function MyPromotionsPage() {
                     HSD {fmtDate(p.endDate)}
                   </div>
                   <div className="row-between mt-8">
-                    <span className="xs">{p.used ? 'Đã sử dụng' : p.expired ? 'Hết hạn' : !p.status ? 'Ngừng áp dụng' : p.notStarted ? `Bắt đầu ${fmtDate(p.startDate)}` : <span style={{ color: 'var(--success)' }}>Có thể dùng</span>}</span>
-                    {!off && <button className="btn btn-outline btn-sm" onClick={() => copyText(p.code, toast)}><Icon name="copy" size={14} /> Sao chép</button>}
+                    <span className="xs" style={{ color: 'var(--success)' }}>Có thể dùng</span>
+                    <button className="btn btn-outline btn-sm" onClick={() => copyText(p.code, toast)}><Icon name="copy" size={14} /> Sao chép</button>
                   </div>
                 </div>
               </div>

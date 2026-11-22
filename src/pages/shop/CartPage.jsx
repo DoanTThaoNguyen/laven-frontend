@@ -11,7 +11,8 @@ export default function CartPage() {
   const toast = useToast();
   const { user } = useAuth();
   const [selected, setSelected] = useState([]);
-  const valid = cart.lines.filter((l) => !l.unavailable && !l.warning);
+  // available = false (ngừng bán / hết hàng) thì không chọn được; còn cảnh báo "đã điều chỉnh số lượng" vẫn mua được
+  const valid = cart.lines.filter((l) => !l.unavailable);
 
   useEffect(() => { cart.reload(); }, []); // eslint-disable-line
   useEffect(() => { setSelected((s) => s.filter((k) => valid.some((l) => l.key === k))); }, [cart.lines]); // eslint-disable-line
@@ -58,19 +59,22 @@ export default function CartPage() {
           </div>
           {cart.lines.map((l) => (
             <div className="cart-item" key={l.key} style={l.unavailable ? { opacity: .6 } : undefined}>
-              <input type="checkbox" disabled={!!l.warning} checked={selected.includes(l.key)} onChange={() => toggle(l.key)} style={{ width: 18, height: 18, accentColor: 'var(--navy-800)' }} />
+              <input type="checkbox" disabled={l.unavailable} checked={selected.includes(l.key)} onChange={() => toggle(l.key)} style={{ width: 18, height: 18, accentColor: 'var(--navy-800)' }} />
               <div className="thumb"><ProductImage product={l.product} color={l.colorId} /></div>
               <div>
                 <Link to={`/products/${l.product?.productId}`} className="bold">{l.product?.displayName}</Link>
                 <div className="small muted row mt-8" style={{ gap: 8 }}>
                   <span>{l.variant?.size}</span>·<span className="swatch sm" style={{ background: l.colorId }} /> {l.color?.name}
                 </div>
-                {l.warning && <div className="small mt-8" style={{ color: 'var(--danger)' }}><Icon name="alert" size={14} /> {l.warning}</div>}
+                {l.warning && <div className="small mt-8" style={{ color: l.unavailable ? 'var(--danger)' : 'var(--warning)' }}><Icon name="alert" size={14} /> {l.warning}</div>}
               </div>
               <QtyInput value={l.quantity} max={Math.max(1, Math.min(l.stock, l.maxQty))} onChange={(q) => change(l, q)} disabled={l.unavailable} />
               <div className="right" style={{ minWidth: 110 }}>
                 <div className="price">{money(l.subtotal)}</div>
-                <div className="xs muted">{money(l.unitPrice)} / cái</div>
+                <div className="xs muted">
+                  {l.originalPrice > l.unitPrice && <s style={{ marginRight: 4 }}>{money(l.originalPrice)}</s>}
+                  {money(l.unitPrice)} / cái
+                </div>
               </div>
               <button className="btn btn-ghost btn-icon" onClick={() => cart.remove([l.key])} aria-label="Xóa"><Icon name="trash" size={18} /></button>
             </div>

@@ -28,7 +28,7 @@ function checkCode(p, applyType, productTotal, userId) {
 const findCode = (code) => db.promotions.find((p) => p.code && p.code.toUpperCase() === code.trim().toUpperCase());
 
 function validCodes(applyType, productTotal, userId) {
-  return db.promotions.filter((p) => p.code && !checkCode(p, applyType, productTotal, userId));
+  return db.promotions.filter((p) => p.code && !p.manualEntryOnly && !checkCode(p, applyType, productTotal, userId));
 }
 
 // ---------------- Tính tiền đơn ----------------
@@ -245,7 +245,7 @@ export async function getMyPromotions() {
   requireRole(me, 'CUSTOMER');
   const today = todayStr();
   return db.promotions
-    .filter((p) => p.code && p.code !== 'KM00000000' && p.applyType !== 'PRODUCT')
+    .filter((p) => p.code && !p.manualEntryOnly && p.code !== 'KM00000000' && p.applyType !== 'PRODUCT')
     .filter((p) => p.customerId === me.userId || (!p.customerId && p.status && p.endDate >= today))
     .map((p) => ({
       ...p,

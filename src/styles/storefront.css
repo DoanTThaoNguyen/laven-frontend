@@ -218,6 +218,9 @@
 .purchase-progress li[aria-current] .purchase-marker { background: var(--navy-800); color: white; }
 .purchase-progress li[data-complete="true"] .purchase-marker { background: var(--navy-50); }
 .storefront .purchase-summary { border-top: 4px solid var(--navy-800); }
+.checkout-promotions { padding-block: 12px; border-block: 1px solid var(--border); min-width: 0; }
+.checkout-code-entry { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
+.checkout-code-entry .btn { padding-inline: 10px; }
 .storefront .payment-page { max-width: 1020px; }
 .payment-details .qr-box { max-width: 100%; height: auto; aspect-ratio: 1; }
 .payment-details .qr-box > * { max-width: 100%; height: auto; }
@@ -248,6 +251,15 @@
 .order-card-product strong { overflow-wrap: anywhere; }
 .order-card-product .thumb { width: 62px; height: 62px; }
 .order-card-product .small:empty { display: none; }
+.order-detail-items { list-style: none; margin: 0 0 10px; padding: 0; border-bottom: 1px solid var(--border); }
+.order-detail-item { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding-block: 8px; }
+.order-detail-item + .order-detail-item { border-top: 1px solid var(--border); }
+.order-item-preview { display: flex; align-items: center; gap: 10px; min-width: 0; border-radius: 8px; }
+a.order-item-preview:hover strong { color: var(--navy-700); text-decoration: underline; }
+.order-item-preview .order-item-thumb { flex: none; width: 52px; height: 52px; background: var(--surface-2); border-radius: 8px; }
+.order-item-copy { display: grid; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
+.order-item-copy strong, .order-item-price { font-size: 14px; }
+.order-item-price { white-space: nowrap; }
 .order-card-footer { border-top: 1px solid var(--border); background: var(--surface-2); border-radius: 0 0 var(--radius) var(--radius); }
 .order-card-actions { display: flex; margin-left: auto; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 8px 15px; }
 .storefront .auth-wrap { margin: 24px auto; width: min(calc(100% - 28px), 1060px); min-height: min(620px, 90vh); background: white; border: 1px solid var(--border); border-radius: var(--radius-lg); overflow: hidden; }

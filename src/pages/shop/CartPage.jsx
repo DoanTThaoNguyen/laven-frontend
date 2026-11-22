@@ -1,6 +1,6 @@
 import PurchaseHeader from './PurchaseHeader.jsx';
 // [TV2] UC03 / UC08 – Giỏ hàng. Khách chọn một số món để đặt (quy trình 7 bước 1).
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Link, navigate } from '../../router.jsx';
 import { Icon } from '../../components/Icon.jsx';
 import { Empty, ErrorBox, QtyInput, ProductImage, Spinner } from '../../components/ui.jsx';
@@ -11,20 +11,17 @@ export default function CartPage() {
   const cart = useCart();
   const toast = useToast();
   const { user } = useAuth();
-  const [selected, setSelected] = useState([]);
+  const [excluded, setExcluded] = useState([]);
   const [busy, setBusy] = useState(false);
   // available = false (ngừng bán / hết hàng) thì không chọn được; còn cảnh báo "đã điều chỉnh số lượng" vẫn mua được
   const valid = cart.lines.filter((l) => !l.unavailable);
 
-  useEffect(() => {
-    setSelected((current) => current.filter((key) => cart.lines.some((line) => line.key === key && !line.unavailable)));
-  }, [cart.lines]);
-
-  const chosen = cart.lines.filter((l) => selected.includes(l.key));
+  const chosen = valid.filter((line) => !excluded.includes(line.key));
+  const selected = chosen.map((line) => line.key);
   const total = chosen.reduce((s, l) => s + l.subtotal, 0);
-  const allOn = valid.length > 0 && valid.every((l) => selected.includes(l.key));
+  const allOn = valid.length > 0 && chosen.length === valid.length;
 
-  const toggle = (k) => setSelected((s) => (s.includes(k) ? s.filter((x) => x !== k) : [...s, k]));
+  const toggle = (key) => setExcluded((keys) => keys.includes(key) ? keys.filter((item) => item !== key) : [...keys, key]);
   async function mutate(action) {
     if (busy) return;
     setBusy(true);
@@ -35,6 +32,7 @@ export default function CartPage() {
   const remove = (keys) => mutate(() => cart.remove(keys));
 
   function checkout() {
+    if (busy || !selected.length) return;
     sessionStorage.setItem('laven_checkout_keys', JSON.stringify(selected));
     if (!user) { toast.info('Vui lòng đăng nhập để đặt hàng – giỏ hàng sẽ được giữ lại'); navigate('/login?redirect=/checkout'); return; }
     navigate('/checkout');
@@ -71,7 +69,7 @@ export default function CartPage() {
       <div className="cart-layout mt-16">
         <div className="card">
           <div className="card-header">
-            <label className="checkbox"><input type="checkbox" checked={allOn} onChange={() => setSelected(allOn ? [] : valid.map((l) => l.key))} /> Chọn tất cả ({valid.length})</label>
+            <label className="checkbox"><input type="checkbox" checked={allOn} disabled={!valid.length} onChange={() => setExcluded(allOn ? valid.map((l) => l.key) : [])} /> Chọn tất cả ({valid.length})</label>
             {selected.length > 0 && <button className="btn btn-ghost btn-sm" disabled={busy} onClick={() => remove(selected)}><Icon name="trash" size={16} /> Xóa đã chọn</button>}
           </div>
           {cart.lines.map((l) => (
@@ -108,6 +106,7 @@ export default function CartPage() {
             <div className="summary-row"><span className="muted">Phí vận chuyển</span><span className="muted">Tính ở bước sau</span></div>
             <div className="summary-row total"><span>Tổng tiền hàng</span><span className="v">{money(total)}</span></div>
             <button className="btn btn-primary btn-lg btn-block mt-16" disabled={busy || !selected.length} onClick={checkout}>Đặt hàng ({selected.length})</button>
+            {!selected.length && <p className="small muted mt-8 mb-0">{valid.length ? 'Chọn ít nhất một món để đặt hàng.' : 'Giỏ hiện chưa có món nào có thể đặt.'}</p>}
             <button className="btn btn-ghost btn-block mt-8" onClick={() => navigate('/products')}>Tiếp tục mua sắm</button>
           </div>
         </div>

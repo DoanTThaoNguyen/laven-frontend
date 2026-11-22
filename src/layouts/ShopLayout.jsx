@@ -85,7 +85,6 @@ function Header() {
         </form>
         <div className="header-actions" role="group" aria-label="Công cụ mua sắm">
           <Link to="/policy" className="header-action header-support" aria-label="Hỗ trợ mua hàng"><Icon name="phone" /><span>Hỗ trợ</span></Link>
-          <UserMenu />
           {!isStaff && (
             <button className="header-action" aria-label={`Giỏ hàng, ${count} sản phẩm`} onClick={() => navigate('/cart')}>
               <Icon name="bag" />
@@ -93,6 +92,7 @@ function Header() {
               <span>Giỏ hàng</span>
             </button>
           )}
+          <UserMenu />
         </div>
       </div>
       <nav className="nav" aria-label="Danh mục cửa hàng">

@@ -2,6 +2,7 @@
 // Endpoint thật ghi ở comment từng hàm. Hiện đang chạy bằng dữ liệu giả lập.
 import { db, save, fail, genId, byId, toUserResponse } from '../store.js';
 import { currentUser } from '../session.js';
+import { checkoutDemoUserId } from '../checkoutDemo.js';
 
 export { toUserResponse };
 
@@ -99,7 +100,8 @@ export function demoAccounts() {
   const counts = {};
   db.orders.forEach((o) => { counts[o.customerId] = (counts[o.customerId] || 0) + 1; });
   const customer = db.users
-    .filter((u) => u.role === 'CUSTOMER' && u.status && !u.pendingLock)
+    .filter((u) => u.role === 'CUSTOMER' && u.status && !u.pendingLock && u.userId !== checkoutDemoUserId)
     .sort((a, b) => (counts[b.userId] || 0) - (counts[a.userId] || 0))[0];
-  return [customer, staff, admin].filter(Boolean).map(toUserResponse);
+  const checkoutDemo = byId.user(checkoutDemoUserId);
+  return [customer, checkoutDemo?.status && checkoutDemo, staff, admin].filter(Boolean).map(toUserResponse);
 }

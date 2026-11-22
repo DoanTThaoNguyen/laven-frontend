@@ -15,7 +15,20 @@ npm run dev          # mở http://localhost:5173
 ```
 
 Trang của TV nào chưa push sẽ hiện **"Trang chưa có giao diện"** – `App.jsx` tự tìm các trang đang có trong `src/pages`, khung chung không có file tạm.
-Khi đã có trang Đăng nhập (TV2) và `VITE_USE_MOCK=true`: có 3 tài khoản mẫu Khách hàng / Nhân viên / Quản trị viên.
+Khi `VITE_USE_MOCK=true`, trang đăng nhập có tài khoản mẫu cho khách hàng, nhân viên và quản trị viên.
+
+### Thử mã ưu đãi bằng dữ liệu mẫu
+
+Đặt `VITE_USE_MOCK=true` trong `.env`, khởi động lại Vite và chọn tài khoản mẫu **Khách thử ưu đãi** trên trang đăng nhập. Mở **Giỏ hàng → Đặt hàng**. Tài khoản này có sẵn một vali và địa chỉ giao hàng tại Hà Nội để thử các tình huống sau.
+
+| Mã | Cách thử |
+|---|---|
+| `DEMOORDER50` | Chọn trong mã giảm đơn hàng. |
+| `DEMOSHIP20` | Chọn trong mã giảm phí vận chuyển và dùng cùng mã giảm đơn hàng. |
+| `DEMOHAND30` | Nhập vào ô **Nhập mã ưu đãi**. Mã này thay mã giảm đơn hàng và giữ mã vận chuyển. |
+| `DEMOHIGH50` | Không xuất hiện trong danh sách vì đơn chưa đạt tối thiểu. Nhập tay để xem thông báo từ chối. |
+
+Dùng **Đặt lại dữ liệu mẫu** nếu muốn khôi phục giỏ và các mã đã dùng sau khi đặt thử. Thao tác này xóa các thay đổi trong dữ liệu mẫu của trình duyệt.
 
 ### Kết nối backend thật
 

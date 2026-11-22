@@ -82,6 +82,30 @@ export function OrdersPage({ query }) {
   );
 }
 
+function OrderDetailItem({ item }) {
+  const { product, variant, color, quantity, subtotal } = item;
+  const name = product?.displayName || product?.productName || 'Sản phẩm';
+  const options = [variant?.size, color?.name].filter(Boolean).join(' · ');
+  const preview = (
+    <>
+      <span className="thumb order-item-thumb" aria-hidden="true"><ProductImage product={product} color={item.colorId} /></span>
+      <span className="order-item-copy">
+        <strong>{name}</strong>
+        <small className="muted">{options ? `${options} · ` : ''}SL: {quantity}</small>
+      </span>
+    </>
+  );
+
+  return (
+    <li className="order-detail-item">
+      {product?.productId ? (
+        <Link className="order-item-preview" to={`/products/${encodeURIComponent(product.productId)}`}>{preview}</Link>
+      ) : <div className="order-item-preview">{preview}</div>}
+      <strong className="order-item-price">{money(subtotal)}</strong>
+    </li>
+  );
+}
+
 export function OrderDetailPage({ params, query }) {
   const result = useAsync(() => getMyOrder(params.id), [params.id]);
   const [cancelling, setCancelling] = useState(false);
@@ -100,12 +124,9 @@ export function OrderDetailPage({ params, query }) {
           <section className="card">
             <div className="card-header"><h2>Sản phẩm</h2></div>
             <div className="card-body">
-              {order.details?.map((item) => (
-                <div key={item.key} className="summary-row">
-                  <span>{item.product?.displayName || item.product?.productName || 'Sản phẩm'} × {item.quantity}<br /><small className="muted">{[item.variant?.size, item.color?.name].filter(Boolean).join(' · ')}</small></span>
-                  <strong>{money(item.subtotal)}</strong>
-                </div>
-              ))}
+              {order.details?.length > 0 && <ul className="order-detail-items">
+                {order.details.map((item) => <OrderDetailItem key={item.key} item={item} />)}
+              </ul>}
               <div className="summary-row"><span>Phí vận chuyển</span><span>{money(order.shippingFee)}</span></div>
               {order.discountAmount > 0 && <div className="summary-row"><span>Đã giảm</span><span>{money(order.discountAmount)}</span></div>}
               <div className="summary-row total"><span>Tổng thanh toán</span><span className="v">{money(order.totalAmount)}</span></div>

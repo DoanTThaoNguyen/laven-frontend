@@ -7,6 +7,7 @@
 // Khi nối backend: các file trong services/ sẽ gọi api() thay vì store này.
 // ============================================================
 import seed from './db.json';
+import { seedCheckoutDemo } from './checkoutDemo.js';
 import { calcSalePrice, productDiscount } from '../utils/pricing.js';
 import { todayStr } from '../utils/format.js';
 
@@ -15,12 +16,12 @@ const KEY = 'laven_mock_db_v1';
 function load() {
   try {
     const raw = localStorage.getItem(KEY);
-    if (raw) return JSON.parse(raw);
+    if (raw) return seedCheckoutDemo(JSON.parse(raw));
   } catch { /* bỏ qua, dùng seed */ }
   const db = structuredClone(seed);
   db.carts = {};          // { [userId]: [{variantId, colorId, quantity}] }
   db.returnEvidences = [];
-  return db;
+  return seedCheckoutDemo(db);
 }
 
 export const db = load();

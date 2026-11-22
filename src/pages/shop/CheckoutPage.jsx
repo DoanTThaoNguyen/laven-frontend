@@ -1,10 +1,12 @@
 import PurchaseHeader from './PurchaseHeader.jsx';
+import CheckoutPromotions from './CheckoutPromotions.jsx';
 import { useEffect, useState } from 'react';
 import { Link, navigate } from '../../router.jsx';
 import { Empty, ErrorBox, Spinner, useAsync } from '../../components/ui.jsx';
 import { useAuth, useCart } from '../../store/hooks.js';
 import { createOrder, previewOrder } from '../../services/orderService.js';
 import { getShipCosts } from '../../services/productService.js';
+import { getMyPromotions } from '../../services/promotionService.js';
 import { money } from '../../utils/format.js';
 
 function checkoutKeys() {
@@ -20,6 +22,7 @@ export default function CheckoutPage() {
   const { user } = useAuth();
   const cart = useCart();
   const cities = useAsync(getShipCosts, []);
+  const promotions = useAsync(getMyPromotions, []);
   const [keys] = useState(checkoutKeys);
   const lines = cart.lines.filter((line) => keys.includes(line.key) && !line.unavailable);
   const [receiver, setReceiver] = useState({
@@ -29,16 +32,18 @@ export default function CheckoutPage() {
   const [paymentMethod, setPaymentMethod] = useState('COD');
   const [note, setNote] = useState('');
   const [codes, setCodes] = useState({ orderCode: '', shippingCode: '' });
+  const [checkingCode, setCheckingCode] = useState(false);
   const [quote, setQuote] = useState(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
-  const request = JSON.stringify({
+  const context = {
     items: lines.map(({ variantId, colorId, quantity }) => ({ variantId, colorId, quantity })),
     receiverCity: receiver.receiverCity,
     paymentMethod,
-    orderCode: codes.orderCode.trim(),
-    shippingCode: codes.shippingCode.trim(),
-  });
+  };
+  const contextKey = JSON.stringify(context);
+  useEffect(() => { setCheckingCode(false); }, [contextKey]);
+  const request = JSON.stringify({ ...context, ...codes });
 
   useEffect(() => {
     const payload = JSON.parse(request);
@@ -59,7 +64,7 @@ export default function CheckoutPage() {
 
   async function submit(event) {
     event.preventDefault();
-    if (!ready || busy) return;
+    if (!ready || busy || checkingCode) return;
     setError(null);
     setBusy(true);
     const { items, orderCode, shippingCode } = JSON.parse(request);
@@ -136,19 +141,21 @@ export default function CheckoutPage() {
           <div className="card-header"><h2>Đơn hàng của bạn</h2></div>
           <div className="card-body stack">
             {lines.map((line) => <div className="summary-row" key={line.key}><span>{line.product?.displayName} × {line.quantity}</span><strong>{money(line.subtotal)}</strong></div>)}
-            {[['orderCode', 'Mã giảm đơn hàng'], ['shippingCode', 'Mã giảm phí vận chuyển']].map(([name, label]) => (
-              <label className="field" key={name}><span className="label">{label}</span>
-                <input className="input" value={codes[name]} aria-invalid={Boolean(totals?.errors?.[name])} onChange={(event) => setCodes({ ...codes, [name]: event.target.value })} />
-                {totals?.errors?.[name] && <span className="field-error">{totals.errors[name]}</span>}
-              </label>
-            ))}
+            <CheckoutPromotions key={contextKey} promotions={promotions} context={context} codes={codes} errors={totals?.errors} submitting={busy}
+              productTotal={totals?.productTotal ?? lines.reduce((total, line) => total + line.subtotal, 0)}
+              onChecking={setCheckingCode}
+              onChange={(key, value) => {
+                setError(null);
+                setCodes((previous) => ({ ...previous, [key]: value }));
+              }} />
             <div aria-live="polite">
               <div className="summary-row"><span>Phí vận chuyển</span><span>{totals ? money(totals.shippingFee) : 'Chọn tỉnh / thành phố'}</span></div>
-              {totals?.discountAmount > 0 && <div className="summary-row"><span>Đã giảm</span><span>{money(totals.discountAmount)}</span></div>}
+              {totals?.orderDiscount > 0 && <div className="summary-row"><span>Giảm đơn hàng</span><span className="neg">−{money(totals.orderDiscount)}</span></div>}
+              {totals?.shippingDiscount > 0 && <div className="summary-row"><span>Giảm phí vận chuyển</span><span className="neg">−{money(totals.shippingDiscount)}</span></div>}
               <div className="summary-row total"><span>Tổng thanh toán</span><span className="v">{totals ? money(totals.totalAmount) : '—'}</span></div>
             </div>
             <ErrorBox error={error || currentQuote?.error} />
-            <button className="btn btn-primary btn-lg btn-block" disabled={!ready || busy}>{busy ? 'Đang gửi đơn…' : 'Xác nhận đặt hàng'}</button>
+            <button className="btn btn-primary btn-lg btn-block" disabled={!ready || busy || checkingCode}>{busy ? 'Đang gửi đơn…' : 'Xác nhận đặt hàng'}</button>
           </div>
         </section>
       </form>

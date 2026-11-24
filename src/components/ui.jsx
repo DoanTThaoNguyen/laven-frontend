@@ -138,7 +138,7 @@ export function Field({ label, required, hint, error, children, className }) {
   );
 }
 
-export function ProductImage({ product, color, index = 0, priority = false }) {
+export function ProductImage({ product, color, index = 0, priority = false, transparentArt = false }) {
   const [failedImage, setFailedImage] = useState(null);
   const image = (product?.images ?? product?.imageUrls)?.[index];
   const src = (typeof image === 'string' ? image : image?.imageUrl ?? image?.url)
@@ -148,7 +148,7 @@ export function ProductImage({ product, color, index = 0, priority = false }) {
       loading={priority ? 'eager' : 'lazy'} decoding="async" onError={() => setFailedImage(src)} />;
   }
   const c = color || product?.colors?.[0]?.colorId;
-  return <ProductArt categoryName={product?.categoryName || product?.category?.categoryName} color={c} index={index} />;
+  return <ProductArt categoryName={product?.categoryName || product?.category?.categoryName} color={c} index={index} transparent={transparentArt} />;
 }
 
 /** Phân trang phía client */

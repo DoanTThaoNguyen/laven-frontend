@@ -8,6 +8,7 @@ const ChatWidget = CHAT['../components/ChatWidget.jsx']?.default || (() => null)
 import { ROLE, initials } from '../utils/format.js';
 import { USE_MOCK } from '../api/http.js';
 import { resolveCatalogCategory } from '../utils/catalogCategories.js';
+import { getProducts } from '../services/productService.js';
 
 /** Chỉ có khi chạy dữ liệu mẫu – nạp động để bản build thật không kèm dữ liệu giả */
 const resetMock = () => import('../mock/store.js').then((m) => m.resetMock());
@@ -70,10 +71,75 @@ function Header() {
   const { isStaff } = useAuth();
   const { path, query } = useLocation();
   const [kw, setKw] = useState(query.keyword || '');
+  const [brandMode, setBrandMode] = useState(null);
+  const brandOpen = brandMode !== null;
+  const [brands, setBrands] = useState(null);
+  const [brandError, setBrandError] = useState(false);
+  const brandTrigger = useRef(null);
+  const brandPanel = useRef(null);
+  const brandCloseTimer = useRef(null);
+  const brandsRequest = useRef(null);
   useEffect(() => { setKw(query.keyword || ''); }, [query.keyword]);
+  useEffect(() => { setBrandMode(null); }, [path, query.brand, query.category, query.onSale]);
+  useEffect(() => () => clearTimeout(brandCloseTimer.current), []);
+  useEffect(() => {
+    if (!brandOpen) return;
+    const closeOutside = (event) => {
+      if (!brandTrigger.current?.contains(event.target) && !brandPanel.current?.contains(event.target)) setBrandMode(null);
+    };
+    const closeOnEscape = (event) => {
+      if (event.key === 'Escape') {
+        setBrandMode(null);
+        brandTrigger.current?.focus();
+      }
+    };
+    document.addEventListener('pointerdown', closeOutside);
+    document.addEventListener('keydown', closeOnEscape);
+    return () => {
+      document.removeEventListener('pointerdown', closeOutside);
+      document.removeEventListener('keydown', closeOnEscape);
+    };
+  }, [brandOpen]);
+
+  async function loadBrands() {
+    if (brands || brandsRequest.current) return;
+    setBrandError(false);
+    const request = getProducts();
+    brandsRequest.current = request;
+    try {
+      const entries = new Map();
+      for (const { brand, categoryName } of await request) {
+        if (!brand?.trim()) continue;
+        if (!entries.has(brand)) entries.set(brand, new Set());
+        if (categoryName) entries.get(brand).add(categoryName);
+      }
+      setBrands([...entries].sort(([a], [b]) => a.localeCompare(b, 'vi')));
+    } catch {
+      setBrandError(true);
+    } finally {
+      brandsRequest.current = null;
+    }
+  }
+
+  function showBrandsOnHover(event) {
+    if (event.pointerType !== 'mouse' || !window.matchMedia('(hover: hover)').matches) return;
+    clearTimeout(brandCloseTimer.current);
+    setBrandMode((mode) => mode ?? 'hover');
+    loadBrands();
+  }
+
+  function leaveBrands(event) {
+    if (event.pointerType !== 'mouse') return;
+    clearTimeout(brandCloseTimer.current);
+    brandCloseTimer.current = setTimeout(() => {
+      if (!brandPanel.current?.contains(document.activeElement)) {
+        setBrandMode((mode) => mode === 'hover' ? null : mode);
+      }
+    }, 150);
+  }
   const categoryGroup = resolveCatalogCategory(query.category).group;
   const isCat = (group) => path === '/products' && categoryGroup === group;
-  const allProducts = path === '/products' && !query.category && !query.onSale;
+  const allProducts = path === '/products' && !query.category && !query.onSale && !query.brand;
   const promotions = path === '/products' && !query.category && !!query.onSale;
   return (
     <header className="header">
@@ -95,13 +161,42 @@ function Header() {
           <UserMenu />
         </div>
       </div>
-      <nav className="nav" aria-label="Danh mục cửa hàng">
+      <nav className="nav" aria-label="Danh mục cửa hàng" onBlur={(event) => {
+        if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) setBrandMode(null);
+      }}>
         <div className="container">
           <Link to="/products" aria-current={allProducts ? 'page' : undefined}><Icon name="grid" size={17} /> Tất cả sản phẩm</Link>
           <Link to="/products?category=vali" aria-current={isCat('vali') ? 'page' : undefined}>Vali</Link>
           <Link to="/products?category=balo" aria-current={isCat('balo') ? 'page' : undefined}>Balo</Link>
           <Link to="/products?category=tui-xach" aria-current={isCat('tui-xach') ? 'page' : undefined}>Túi xách</Link>
-          <Link to="/products?onSale=1" className="nav-right" aria-current={promotions ? 'page' : undefined}><Icon name="tag" size={16} /> Ưu đãi</Link>
+          <button type="button" className="nav-brand-trigger" ref={brandTrigger}
+            aria-expanded={brandOpen} aria-controls="nav-brands"
+            data-active={path === '/products' && !!query.brand}
+            onPointerEnter={showBrandsOnHover} onPointerLeave={leaveBrands}
+            onClick={() => {
+              clearTimeout(brandCloseTimer.current);
+              setBrandMode((mode) => mode === 'pinned' ? null : 'pinned');
+              loadBrands();
+            }}>
+            Thương hiệu <Icon name="chevronDown" size={16} />
+          </button>
+          <Link to="/products?onSale=1" className="nav-right" aria-current={promotions ? 'page' : undefined}><Icon name="flame" size={21} /> Ưu đãi</Link>
+        </div>
+        <div id="nav-brands" className="nav-brand-panel" ref={brandPanel} hidden={!brandOpen}
+          onPointerEnter={() => clearTimeout(brandCloseTimer.current)} onPointerLeave={leaveBrands}>
+          <div className="nav-brand-content">
+            <h2>Khám phá thương hiệu</h2>
+            {brandError ? <button className="btn btn-outline btn-sm" onClick={loadBrands}>Thử tải lại thương hiệu</button>
+              : brands === null ? <span role="status">Đang tải thương hiệu…</span>
+                : brands.length === 0 ? <span>Chưa có thương hiệu.</span>
+                  : <div className="nav-brand-grid">{brands.map(([brand, groups]) => (
+                    <Link key={brand} to={'/products' + buildQuery({ brand })}
+                      aria-current={query.brand === brand ? 'page' : undefined} onClick={() => setBrandMode(null)}>
+                      <strong>{brand}</strong>
+                      {groups.size > 0 && <span>{[...groups].sort((a, b) => a.localeCompare(b, 'vi')).join(' · ')}</span>}
+                    </Link>
+                  ))}</div>}
+          </div>
         </div>
       </nav>
     </header>

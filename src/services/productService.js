@@ -3,6 +3,7 @@ import http, { USE_MOCK } from '../api/http.js';
 import { resolveCatalogCategory } from '../utils/catalogCategories.js';
 
 const pendingImages = new Map();
+const pendingProductDetails = new Map();
 
 export function getProductImages(id) {
   if (!pendingImages.has(id)) {
@@ -21,19 +22,21 @@ function presentProduct(product) {
     displayName: product.displayName ?? product.productDisplayName ?? [product.brand, product.productName].filter(Boolean).join(' '),
     images: product.images ?? product.productImages,
     colors: product.colors ?? [],
-    finalPrice: product.finalPrice ?? product.salePrice,
+    finalPrice: product.finalPrice ?? product.salePrice ?? product.minSalePrice,
   };
 }
 
 /** params: { keyword, category, brand, minPrice, maxPrice, color, size, material, onSale, sort } */
 export async function getProducts(params = {}) {
-  const { category, color, onSale, sort, ...filters } = params;
+  const { category, color, onSale, sort, warranty, waterResistance, wheel, zipper, ...filters } = params;
   const categoryIds = category ? resolveCatalogCategory(category, await getCategories()).ids : [undefined];
   const lists = await Promise.all(categoryIds.map((categoryId) => http.get('/api/public/products', {
-    params: USE_MOCK ? { ...params, category: categoryId } : { ...filters, categoryId, colorId: color },
+    params: USE_MOCK ? { ...filters, category: categoryId, color, onSale, sort } : { ...filters, categoryId, colorId: color },
   })));
   const products = lists.flat().map(presentProduct);
-  const matching = onSale && !USE_MOCK ? products.filter(({ discount }) => discount > 0) : products;
+  const specs = Object.entries({ warranty, waterResistance, wheel, zipper }).filter(([, value]) => value);
+  const matching = products.filter((product) => (!onSale || USE_MOCK || product.discount > 0)
+    && specs.every(([field, value]) => product[field]?.trim() === value));
   const sorters = {
     price_asc: (a, b) => a.finalPrice - b.finalPrice,
     price_desc: (a, b) => b.finalPrice - a.finalPrice,
@@ -43,7 +46,14 @@ export async function getProducts(params = {}) {
   return matching.sort(sorters[sort] ?? sorters.newest);
 }
 
-export async function getProduct(id) {
+export function getProduct(id) {
+  if (!pendingProductDetails.has(id)) {
+    pendingProductDetails.set(id, loadProduct(id).finally(() => pendingProductDetails.delete(id)));
+  }
+  return pendingProductDetails.get(id);
+}
+
+async function loadProduct(id) {
   const path = `/api/public/products/${encodeURIComponent(id)}`;
   if (USE_MOCK) return presentProduct(await http.get(path));
 
@@ -52,8 +62,8 @@ export async function getProduct(id) {
   ]);
   const colorsByVariant = new Map();
   const colors = new Map();
-  for (const { id: key, color, stock } of stocks) {
-    const entry = { ...color, colorId: color.colorId ?? key.colorId, stock };
+  for (const { id: key, color, stock, imageUrl } of stocks) {
+    const entry = { ...color, colorId: color.colorId ?? key.colorId, stock, imageUrl };
     if (!colorsByVariant.has(key.variantId)) colorsByVariant.set(key.variantId, []);
     colorsByVariant.get(key.variantId).push(entry);
     colors.set(entry.colorId, entry);
@@ -63,6 +73,24 @@ export async function getProduct(id) {
     variants: variants.map((variant) => ({ ...variant, colors: colorsByVariant.get(variant.variantId) ?? [] })),
     totalStock: stocks.reduce((total, row) => total + row.stock, 0),
   });
+}
+
+export async function getFeaturedProducts(category) {
+  if (USE_MOCK) {
+    const products = await getProducts({ category, sort: 'newest' });
+    return products.filter((product) => product.totalStock > 0)
+      .sort((a, b) => a.productName.localeCompare(b.productName, 'vi') || a.productId.localeCompare(b.productId))
+      .slice(0, 5).map((product) => ({
+      ...product, featuredSize: product.variants?.find((variant) => variant.colors?.some((color) => color.stock > 0))?.size,
+    }));
+  }
+  const ids = category ? resolveCatalogCategory(category, await getCategories()).ids : [undefined];
+  const lists = await Promise.all(ids.map((categoryId) => http.get('/api/public/products/featured', { params: { categoryId } })));
+  if (lists.length === 1) return lists[0].map(({ product, size }) => ({ ...presentProduct(product), featuredSize: size }));
+  return lists.flat().sort((a, b) => b.score - a.score
+    || a.product.productName.localeCompare(b.product.productName, 'vi')
+    || a.product.productId.localeCompare(b.product.productId))
+    .slice(0, 5).map(({ product, size }) => ({ ...presentProduct(product), featuredSize: size }));
 }
 
 let pendingCategories;
@@ -77,7 +105,11 @@ export async function getFilterOptions() {
   const [products, colors, variants] = await Promise.all([
     http.get('/api/public/products'), http.get('/api/public/colors'), http.get('/api/public/variants'),
   ]);
-  const distinct = (rows, field) => [...new Set(rows.map((row) => row[field]).filter(Boolean))]
+  const distinct = (rows, field, trim = false) => [...new Set(rows.map((row) => trim ? row[field]?.trim() : row[field]).filter(Boolean))]
     .sort((a, b) => a.localeCompare(b, 'vi', { numeric: true }));
-  return { brands: distinct(products, 'brand'), materials: distinct(products, 'material'), colors, sizes: distinct(variants, 'size') };
+  return {
+    brands: distinct(products, 'brand'), materials: distinct(products, 'material'), colors, sizes: distinct(variants, 'size'),
+    warranties: distinct(products, 'warranty', true), waterResistances: distinct(products, 'waterResistance', true),
+    wheels: distinct(products, 'wheel', true), zippers: distinct(products, 'zipper', true),
+  };
 }

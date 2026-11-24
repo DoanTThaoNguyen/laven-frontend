@@ -9,8 +9,8 @@ let connectionId = 0;
 function messagesFrom(value) {
   return Object.entries(value ?? {}).flatMap(([id, item]) => {
     // The existing database may contain messages from the earlier demo schema.
-    const { senderId, content, sentAt, nguoiGuiId, noiDung, guiLuc } = item ?? {};
-    const message = { id, nguoiGuiId: senderId ?? nguoiGuiId, noiDung: content ?? noiDung, guiLuc: sentAt ?? guiLuc };
+    const { senderId, senderRole, content, sentAt, nguoiGuiId, noiDung, guiLuc } = item ?? {};
+    const message = { id, nguoiGuiId: senderId ?? nguoiGuiId, senderRole, noiDung: content ?? noiDung, guiLuc: sentAt ?? guiLuc };
     return typeof message.nguoiGuiId === 'string' && typeof message.noiDung === 'string' && typeof message.guiLuc === 'string'
       ? [message] : [];
   }).sort((a, b) => parseGuiLuc(a.guiLuc) - parseGuiLuc(b.guiLuc) || a.id.localeCompare(b.id));
@@ -26,6 +26,10 @@ export async function connectFirebaseChat(userId) {
     const auth = initializeAuth(app, { persistence: inMemoryPersistence });
     const { user } = await signInWithCustomToken(auth, session.firebaseToken);
     if (user.uid !== userId) throw new Error('Tài khoản Firebase không khớp với phiên LAVEN.');
+    const { claims: { role: senderRole } } = await user.getIdTokenResult();
+    if (!['CUSTOMER', 'STAFF', 'ADMIN'].includes(senderRole)) {
+      throw new Error('Tài khoản Firebase chưa có vai trò chat hợp lệ.');
+    }
     const database = getDatabase(app);
     const customers = new Map((session.customers ?? []).map((customer) => [customer.userId, customer]));
     const readThrough = new Map();
@@ -59,7 +63,7 @@ export async function connectFirebaseChat(userId) {
       async sendMessage(customerId, content) {
         const text = content.trim();
         if (!text || text.length > 1000) throw new Error('Tin nhắn phải có từ 1 đến 1.000 ký tự.');
-        await set(push(messagesRef(customerId)), { senderId: userId, content: text, sentAt: guiLucNow() });
+        await set(push(messagesRef(customerId)), { senderId: userId, senderRole, content: text, sentAt: guiLucNow() });
       },
       markReadByStaff(customerId, messages) {
         const sentAt = messages.reduce((latest, message) => Math.max(latest, parseGuiLuc(message.guiLuc) || 0), 0);

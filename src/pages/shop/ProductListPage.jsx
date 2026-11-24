@@ -16,7 +16,17 @@ const priceRanges = [
   ['5000001', '', 'Trên 5 triệu'],
 ];
 
-const emptyFilters = { minPrice: '', maxPrice: '', brand: '', color: '', material: '', onSale: '' };
+const extraFilters = [
+  ['size', 'Kích thước', 'sizes'],
+  ['warranty', 'Bảo hành', 'warranties'],
+  ['waterResistance', 'Chống nước', 'waterResistances'],
+  ['wheel', 'Bánh xe', 'wheels'],
+  ['zipper', 'Khóa kéo', 'zippers'],
+];
+const emptyFilters = {
+  minPrice: '', maxPrice: '', brand: '', color: '', material: '', onSale: '',
+  ...Object.fromEntries(extraFilters.map(([key]) => [key, ''])),
+};
 
 function QuickPrice({ group, value, onSelect }) {
   const [open, setOpen] = useState(false);
@@ -70,56 +80,16 @@ function createFilter(id, label, entries) {
   };
 }
 
-const categorySuggestions = {
-  vali: [
-    { label: 'Vali khóa khung', type: 'khoa-khung', match: /\b(khoa khung|frame)\b/ },
-    { label: 'Vali kéo nhựa dẻo', type: 'nhua-deo', match: /\b(nhua deo|nhua pp|nhua curv|polypropylene)\b/ },
-    { label: 'Vali kéo nhựa cứng', type: 'nhua-cung', match: /\b(nhua cung|nhua pc|nhua abs|polycarbonate)\b/ },
-    { label: 'Vali kéo chống rạch', type: 'chong-rach', match: /\bchong rach\b/ },
-    { label: 'Vali kéo vải', type: 'vali-vai', match: /\b(vai|fabric|textile)\b/ },
-    { label: 'Vali theo bộ', type: 'vali-theo-bo', match: /\b(combo|theo bo|luggage set|bo vali|set vali)\b/ },
-    { label: 'Vali kéo trẻ em', type: 'vali-tre-em', match: /\b(tre em|thieu nhi|kids?|junior)\b/ },
-  ],
-  'tui-xach': [
-    { label: 'Túi đeo chéo', type: 'deo-cheo', match: /\b(cross[ -]?body|messenger|sling|deo cheo)\b/ },
-    { label: 'Túi tote', type: 'tote', match: /\btote\b/ },
-    { label: 'Túi laptop', type: 'laptop', match: /\blaptop\b/ },
-    { label: 'Túi trống', type: 'tui-trong', match: /\b(duff[el]{2}|tui trong)\b/ },
-    { label: 'Túi đeo vai', type: 'deo-vai', match: /\b(shoulder|hobo|deo vai)\b/ },
-    { label: 'Túi bao tử', type: 'bao-tu', match: /\b(belt bag|hip|waist bag|bao tu)\b/ },
-  ],
-  balo: [
-    { label: 'Balo laptop', type: 'balo-laptop', match: /\b(laptop|notebook|guardit|borealis|router|ecodiver)\b/ },
-    { label: 'Balo học sinh', type: 'balo-hoc-sinh', match: /\b(hoc sinh|di hoc|school|heritage|settlement|classic xl)\b/ },
-    { label: 'Balo du lịch - dã ngoại', type: 'balo-du-lich', match: /\b(du lich|da ngoai|travel|hiking|ecodiver)\b/, qualifies: (product) => product.variants?.some((variant) => Number(variant.capacity) >= 28) },
-    { label: 'Balo mẹ và bé', type: 'balo-me-va-be', match: /\b(me (?:va )?be|bim sua|diaper|maternity)\b/ },
-    { label: 'Balo trẻ em', type: 'balo-tre-em', match: /\b(tre em|thieu nhi|kids?|junior|mam non)\b/ },
-  ],
-};
-
-function searchableDetails(product) {
-  return [product.productName || product.displayName, product.description, product.material, product.zipper]
-    .filter(Boolean).join(' ').toLocaleLowerCase('vi').normalize('NFD').replace(/\p{M}/gu, '').replace(/đ/g, 'd');
-}
-
-function byType(products, selectedType) {
-  return selectedType
-    ? products?.filter((product) => selectedType.match.test(searchableDetails(product)) || selectedType.qualifies?.(product))
-    : products;
-}
-
 export default function ProductListPage({ query }) {
-  const set = (patch) => navigate('/products' + buildQuery({ ...query, ...patch }));
+  const set = (patch) => navigate('/products' + buildQuery({ ...productQuery, ...patch }));
   const { type, ...productQuery } = query;
   const queryKey = JSON.stringify(productQuery);
   const products = useAsync(() => getProducts(productQuery), [queryKey]);
   const categories = useAsync(getCategories, []);
   const options = useAsync(getFilterOptions, []);
   const [showFilter, setShowFilter] = useState(false);
-  const { name: categoryName, group } = resolveCatalogCategory(query.category, categories.data ?? []);
-  const suggestions = categorySuggestions[group] ?? [];
-  const selectedType = suggestions.find((item) => item.type && item.type === type);
-  const visibleProducts = byType(products.data, selectedType);
+  const { name: categoryName } = resolveCatalogCategory(query.category, categories.data ?? []);
+  const visibleProducts = products.data;
   const paged = usePaged(visibleProducts, 12, JSON.stringify(query));
   const title = query.keyword ? `Kết quả cho “${query.keyword}”`
     : categoryName || (query.onSale ? 'Sản phẩm đang khuyến mãi' : 'Tất cả sản phẩm');
@@ -140,26 +110,24 @@ export default function ProductListPage({ query }) {
     createFilter('brand', 'Thương hiệu', choices(options.data?.brands)),
     createFilter('color', 'Màu sắc', (options.data?.colors ?? []).map(({ colorId, name }) => [colorId, name])),
     createFilter('material', 'Chất liệu', choices(options.data?.materials)),
+    ...extraFilters.filter(([key, , optionKey]) => query[key] || options.data?.[optionKey]?.length)
+      .map(([key, label, optionKey]) => createFilter(key, label, choices(options.data?.[optionKey]))),
   ];
   const filters = Object.fromEntries(Object.keys(emptyFilters).map((key) => [key, query[key] || '']));
   const countProducts = useCallback(async (draft) => {
     const params = { ...JSON.parse(queryKey), ...draft };
     const list = await getProducts(Object.fromEntries(Object.entries(params).filter(([, value]) => value !== '')));
-    return byType(list, selectedType)?.length ?? 0;
-  }, [queryKey, selectedType]);
+    return list.length;
+  }, [queryKey]);
   const activeFilters = [
     [query.brand, { brand: '' }],
     [options.data?.colors?.find((color) => color.colorId === query.color)?.name ?? query.color, { color: '' }],
     [query.material, { material: '' }],
-    [selectedType?.label, { type: '' }],
+    ...extraFilters.map(([key]) => [query[key], { [key]: '' }]),
     [(query.minPrice || query.maxPrice) && (currentPrice?.[2] || 'Khoảng giá tùy chọn'), { minPrice: '', maxPrice: '' }],
     [query.onSale && 'Đang giảm giá', { onSale: '' }],
   ].filter(([value]) => Boolean(value));
-  const drawerFilterCount = activeFilters.length - Number(!!selectedType);
-
-  function suggestionLink(patch) {
-    return '/products' + buildQuery({ ...query, ...patch });
-  }
+  const drawerFilterCount = activeFilters.length;
 
   return (
     <div className="container page retail-catalog">
@@ -171,20 +139,6 @@ export default function ProductListPage({ query }) {
           <h1 className="page-title">{title}</h1>
           <span role="status">{products.loading ? 'Đang tìm sản phẩm…' : `${visibleProducts?.length ?? 0} sản phẩm`}</span>
         </div>
-        {categoryName && suggestions.length > 0 && (
-          <nav className="catalog-tabs" aria-label={`Nhóm ${categoryName.toLocaleLowerCase('vi')}`}>
-            <Link to={suggestionLink({ type: '', size: '' })}
-              aria-current={!selectedType && !query.size ? 'page' : undefined}>
-              Tất cả {categoryName.toLocaleLowerCase('vi')}
-            </Link>
-            {suggestions.map((item) => (
-              <Link key={item.type} to={suggestionLink({ type: item.type, size: '' })}
-                aria-current={selectedType === item ? 'page' : undefined}>
-                {item.label}
-              </Link>
-            ))}
-          </nav>
-        )}
       </div>
       <div className="catalog-toolbar">
         <div className="row catalog-tools">
@@ -220,8 +174,7 @@ export default function ProductListPage({ query }) {
         <div className="product-grid" aria-busy="true">{Array.from({ length: 8 }, (_, index) => <div className="store-placeholder" key={index} />)}</div>
       ) : products.error ? <ErrorBox error={products.error} /> : !visibleProducts?.length ? (
         <div className="card"><Empty icon="search" title="Không tìm thấy sản phẩm phù hợp">
-          {selectedType ? <Link className="store-link" to={suggestionLink({ type: '' })}>Xem các sản phẩm khác trong danh mục</Link>
-            : 'Thử bỏ bớt bộ lọc hoặc tìm với từ khóa khác.'}
+          Thử bỏ bớt bộ lọc hoặc tìm với từ khóa khác.
         </Empty></div>
       ) : (
         <>

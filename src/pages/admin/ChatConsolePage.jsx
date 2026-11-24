@@ -29,6 +29,7 @@ export default function ChatConsolePage() {
     }, (error) => setThread({ id: selectedId, error }));
   }, [client, selectedId]);
   const cur = convs?.find((c) => c.customerId === selectedId);
+  const customerName = cur?.customer?.fullName?.trim();
   const currentThread = thread?.id === selectedId ? thread : null;
 
   return (
@@ -44,8 +45,8 @@ export default function ChatConsolePage() {
             <button type="button" key={c.customerId} className={`chat-list-item ${c.customerId === selectedId ? 'active' : ''}`} aria-pressed={c.customerId === selectedId} onClick={() => setActive(c.customerId)}>
               <span className="avatar accent">{initials(c.customer?.fullName || '?')}</span>
               <div className="flex-1" style={{ minWidth: 0 }}>
-                <div className="row-between"><b className="small">{c.customer?.fullName || 'Khách hàng'}</b><span className="xs muted">{c.last.guiLuc.slice(11, 16)}</span></div>
-                <div className="xs muted" style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{c.last.nguoiGuiId === c.customerId ? '' : 'Bạn: '}{c.last.noiDung}</div>
+                <div className="row-between"><b className="small">{c.customer?.fullName?.trim() || 'Chưa có tên trong hồ sơ'}</b><span className="xs muted">{c.last.guiLuc.slice(11, 16)}</span></div>
+                <div className="xs muted" style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{c.last.nguoiGuiId === user.userId ? 'Bạn: ' : ''}{c.last.noiDung}</div>
               </div>
               {c.unread > 0 && c.customerId !== selectedId && <span className="unread">{c.unread}</span>}
             </button>
@@ -55,13 +56,13 @@ export default function ChatConsolePage() {
           {!cur ? <div className="flex-1" style={{ display: 'grid', placeItems: 'center' }}><Empty icon="chat" title="Chọn một hội thoại" /></div> : (
             <>
               <div className="card-header">
-                <div className="row"><span className="avatar accent">{initials(cur.customer?.fullName)}</span><div><b>{cur.customer?.fullName}</b><div className="xs muted">{cur.customer?.email}</div></div></div>
+                <div className="row"><span className="avatar accent">{initials(customerName || '?')}</span><b>{customerName || 'Chưa có tên trong hồ sơ'}</b></div>
                 <Link to={`/admin/customers/${cur.customerId}`} className="btn btn-outline btn-sm">Xem hồ sơ & đơn hàng</Link>
               </div>
               {currentThread?.error ? <ErrorBox error={currentThread.error} /> : !currentThread?.messages
                 ? <div className="chat-body muted" role="status">Đang tải tin nhắn…</div> : (
                   <>
-                    <MessageList messages={currentThread.messages} meId={user.userId} customerId={cur.customerId} empty="Chưa có tin nhắn" />
+                    <MessageList messages={currentThread.messages} customerId={cur.customerId} customerName={customerName} staffView empty="Chưa có tin nhắn" />
                     <ChatInput key={cur.customerId} onSend={(text) => client.sendMessage(cur.customerId, text)} />
                   </>
                 )}

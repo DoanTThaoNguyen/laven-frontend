@@ -84,6 +84,8 @@ export async function getDashboard() {
   const today = todayStr();
   const month = today.slice(0, 7);
   const active = db.orders.filter((o) => o.orderStatus !== 'CANCELLED');
+  const customers = db.users ? db.users.filter((u) => u.role === 'CUSTOMER') : [];
+  const todayCustomers = customers.filter((u) => day(u.createdAt) === today);
   const todayOrders = active.filter((o) => day(o.createdAt) === today);
   const finalizedMonth = db.orders.filter((o) => day(o.finalizedAt).startsWith(month));
 
@@ -113,12 +115,13 @@ export async function getDashboard() {
       returnRequested: db.returnRecords.filter((r) => r.status === 'REQUESTED').length,
       returnInTransit: db.returnRecords.filter((r) => r.status === 'IN_TRANSIT').length,
     },
-    today: { orders: todayOrders.length, amount: sum(todayOrders, (o) => o.totalAmount) },
+    today: { orders: todayOrders.length, amount: sum(todayOrders, (o) => o.totalAmount), customers: todayCustomers.length },
     month: { revenue: sum(finalizedMonth, (o) => o.totalAmount - refundDone(o)), orders: finalizedMonth.length },
     provisional: sum(db.orders.filter((o) => o.orderStatus === 'COMPLETED' && !o.finalizedAt), (o) => o.totalAmount),
     revenue,
     byStatus,
     totalOrders: db.orders.length,
+    totalCustomers: customers.length,
     lowStockCount: lowStock.length,
     lowStock: lowStock.slice(0, 6).map(({ s, v }) => ({
       variantId: s.variantId, colorId: s.colorId, stock: s.stock, size: v.size,

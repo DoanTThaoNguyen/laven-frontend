@@ -1,9 +1,10 @@
 import { Link } from '../../router.jsx';
 import { Icon } from '../../components/Icon.jsx';
 import ProductCard from '../../components/ProductCard.jsx';
-import ProductArt from '../../components/ProductArt.jsx';
-import { useAsync, ErrorBox } from '../../components/ui.jsx';
-import { getProducts, getFilterOptions } from '../../services/productService.js';
+import FeaturedShowroom from './FeaturedShowroom.jsx';
+import { useAsync, ErrorBox, ProductImage } from '../../components/ui.jsx';
+import { getProducts, getCategories } from '../../services/productService.js';
+import { resolveCatalogCategory } from '../../utils/catalogCategories.js';
 
 const categories = [
   { id: 'vali', name: 'Vali kéo', type: 'Vali', description: 'Xách tay và ký gửi', color: '#b49670' },
@@ -37,9 +38,9 @@ function ProductShelf({ title, to, result, empty, featured = false }) {
 }
 
 export default function HomePage() {
+  const categoryData = useAsync(getCategories, []);
   const sale = useAsync(() => getProducts({ onSale: 1, sort: 'discount' }), []);
   const newest = useAsync(() => getProducts({ sort: 'newest' }), []);
-  const options = useAsync(() => getFilterOptions(), []);
 
   return (
     <div className="container storefront-home">
@@ -65,27 +66,21 @@ export default function HomePage() {
         <div className="store-categories">
           {categories.map(({ id, name, type, description, color }) => (
             <Link key={id} to={`/products?category=${id}`} className="store-category">
-              <div className="store-category-art" aria-hidden="true"><ProductArt categoryName={type} color={color} /></div>
+              <div className="store-category-art" aria-hidden="true"><ProductImage color={color} product={{
+                categoryName: type,
+                imageUrl: (categoryData.data ?? []).find((category) => category.imageUrl
+                  && resolveCatalogCategory(category.categoryId, categoryData.data).group === id)?.imageUrl,
+              }} /></div>
               <div className="store-category-copy"><h3>{name}</h3><p>{description}</p><Icon name="chevronRight" size={19} /></div>
             </Link>
           ))}
         </div>
       </section>
 
+      <FeaturedShowroom />
       <ProductShelf title="Đang giảm giá" to="/products?onSale=1" result={sale} empty="Hiện chưa có sản phẩm giảm giá." featured />
       <ProductShelf title="Hàng mới về" to="/products" result={newest} empty="Hiện chưa có sản phẩm mới." />
 
-      {(options.error || options.data?.brands?.length > 0) && (
-        <section className="store-section store-brands">
-          <h2 className="section-title">Mua theo thương hiệu</h2>
-          <ErrorBox error={options.error} />
-          <div className="row wrap">
-            {options.data?.brands?.map((brand) => (
-              <Link className="btn btn-outline" to={`/products?brand=${encodeURIComponent(brand)}`} key={brand}>{brand}</Link>
-            ))}
-          </div>
-        </section>
-      )}
       <div className="store-benefits">
         {benefits.map(([icon, title, text]) => (
           <div className="store-benefit" key={title}>

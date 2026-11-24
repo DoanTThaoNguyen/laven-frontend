@@ -271,6 +271,81 @@ export async function setProductStatus(id, status, reason) {
   Object.assign(p, { status, stopSellingReason: status ? null : reason.trim() });
   save();
 }
+export async function createProductDraft({ requestId, product, variants, imageCount, newColors = [] }) {
+  staff();
+  const existing = db.products.find((p) => p.draftRequestId === requestId);
+  if (existing) return productView(existing);
+  const sizes = variants.map(({ variant }) => variant.size.trim().toLowerCase());
+  if (new Set(sizes).size !== sizes.length) fail(400, 'Kích thước không được trùng nhau');
+  const saved = await saveProduct({ ...product, categoryId: product.category.categoryId });
+  const draft = byId.product(saved.productId);
+  Object.assign(draft, { status: false, draftRequestId: requestId, expectedImageCount: imageCount });
+  for (const color of newColors) {
+    if (!byId.color(color.colorId)) db.colors.push(color);
+  }
+  for (const { variant, stocks } of variants) {
+    const variantId = genId('VAR');
+    db.variants.push({ ...variant, variantId, productId: draft.productId });
+    for (const [colorId, stock] of Object.entries(stocks)) db.colorStocks.push({ variantId, colorId, stock });
+  }
+  save();
+  return productView(draft);
+}
+
+export async function getProductStocks(id) {
+  const product = await getProductAdmin(id);
+  return product.variants.flatMap(({ variantId, colors }) => colors.map((color) => ({ id: { variantId }, color })));
+}
+
+export async function getProductImages(id) {
+  return (await getProductAdmin(id)).images;
+}
+
+export async function saveProductImage(id, image) {
+  staff();
+  const product = await getProductAdmin(id);
+  if (image.variantId && !product.variants.some(({ variantId, colors }) => variantId === image.variantId
+    && colors.some(({ colorId }) => colorId === image.colorId))) fail(400, 'Kích thước và màu của ảnh không khớp với sản phẩm');
+  const existing = db.productImages.find((row) => row.productId === id
+    && (image.displayOrder == null ? row.imageUrl === image.imageUrl : row.displayOrder === image.displayOrder));
+  if (existing) return existing;
+  const saved = { ...image, productId: id, productImageId: genId('IMG') };
+  db.productImages.push(saved);
+  try {
+    save({ immediate: true });
+    return saved;
+  } catch {
+    db.productImages.pop();
+    fail(400, 'Bộ nhớ trình duyệt đã đầy. Hãy dùng ảnh nhỏ hơn hoặc chạy với backend.');
+  }
+}
+
+export async function publishProductDraft(id) {
+  const product = await getProductAdmin(id);
+  if (product.status) return product;
+  if (product.images.filter((image) => image.displayOrder != null).length !== product.expectedImageCount) fail(409, 'Chưa lưu đủ ảnh sản phẩm');
+  if (!product.variants.length || product.variants.some((variant) => !variant.colors.length)) fail(409, 'Mỗi kích thước cần ít nhất một màu và tồn kho');
+  const draft = byId.product(id);
+  Object.assign(draft, { status: true, expectedImageCount: null });
+  save();
+  return productView(draft);
+}
+
+export async function setProductCover(id, imageId) {
+  staff();
+  if (!db.productImages.some((image) => image.productId === id && image.productImageId === imageId)) fail(404, 'Không tìm thấy ảnh sản phẩm');
+  byId.product(id).coverImageId = imageId;
+  save();
+}
+
+export async function deleteProductImage(imageId) {
+  staff();
+  const index = db.productImages.findIndex((image) => image.productImageId === imageId);
+  if (index < 0) fail(404, 'Không tìm thấy ảnh sản phẩm');
+  db.productImages.splice(index, 1);
+  save();
+}
+
 /** POST /api/staff/products/{id}/variants */
 export async function saveVariant(productId, v) {
   staff();

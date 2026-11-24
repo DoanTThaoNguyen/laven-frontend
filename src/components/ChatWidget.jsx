@@ -6,18 +6,26 @@ import { useChatConnection } from '../store/useChatConnection.js';
 import { ErrorBox } from './ui.jsx';
 import { navigate } from '../router.jsx';
 
-export function MessageList({ messages, meId, customerId, empty }) {
+const senderLabels = { CUSTOMER: 'Khách hàng', STAFF: 'Nhân viên', ADMIN: 'Quản trị viên' };
+
+export function MessageList({ messages, meId, customerId, customerName, staffView = false, empty }) {
   const ref = useRef(null);
   useEffect(() => { ref.current?.scrollTo(0, ref.current.scrollHeight); }, [messages.length]);
   return (
     <div className="chat-body" ref={ref}>
       {messages.length === 0 && <div className="center muted small" style={{ margin: 'auto' }}>{empty}</div>}
-      {messages.map((m) => (
-        <div key={m.id} className={`msg ${m.nguoiGuiId === meId ? 'me' : 'them'}`}>
-          {m.noiDung}
-          <div className="meta">{m.nguoiGuiId === customerId ? 'Khách hàng' : 'Nhân viên'} · {m.guiLuc}</div>
-        </div>
-      ))}
+      {messages.map((m) => {
+        const fromCustomer = m.nguoiGuiId === customerId;
+        const outgoing = staffView ? !fromCustomer : m.nguoiGuiId === meId;
+        const senderName = (fromCustomer && customerName) || senderLabels[m.senderRole]
+          || (fromCustomer ? 'Khách hàng' : 'Nhân viên');
+        return (
+          <div key={m.id} className={`msg ${outgoing ? 'me' : 'them'}`}>
+            {m.noiDung}
+            <div className="meta">{senderName} · {m.guiLuc}</div>
+          </div>
+        );
+      })}
     </div>
   );
 }

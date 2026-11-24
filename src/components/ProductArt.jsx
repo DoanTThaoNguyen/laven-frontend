@@ -52,7 +52,7 @@ function Backpack({ c, d, line }) {
   );
 }
 
-export default function ProductArt({ categoryName = 'Vali', color = '#16304F', index = 0 }) {
+export default function ProductArt({ categoryName = 'Vali', color = '#16304F', index = 0, transparent = false }) {
   const c = color || '#16304F';
   const d = shade(c, -45);
   const line = isLight(c) ? 'rgba(0,0,0,.18)' : 'rgba(0,0,0,.08)';
@@ -71,8 +71,10 @@ export default function ProductArt({ categoryName = 'Vali', color = '#16304F', i
           <stop offset="1" stopColor={bg} stopOpacity="0" />
         </radialGradient>
       </defs>
-      <rect width="200" height="200" fill={bg} />
-      <rect width="200" height="200" fill={`url(#bgg${index})`} />
+      {!transparent && <>
+        <rect width="200" height="200" fill={bg} />
+        <rect width="200" height="200" fill={`url(#bgg${index})`} />
+      </>}
       <ellipse cx="100" cy="184" rx="58" ry="6" fill="#000" opacity=".08" />
       <g transform={tilt}><Shape c={c} d={d} line={line} /></g>
     </svg>

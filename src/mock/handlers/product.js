@@ -54,9 +54,15 @@ export async function getFilterOptions() {
   const ps = visibleProducts();
   const vids = new Set(db.variants.filter((v) => ps.some((p) => p.productId === v.productId)).map((v) => v.variantId));
   const colorIds = new Set(db.colorStocks.filter((s) => vids.has(s.variantId)).map((s) => s.colorId));
+  const distinct = (key) => [...new Set(ps.map((product) => product[key]?.trim()).filter(Boolean))]
+    .sort((a, b) => a.localeCompare(b, 'vi', { numeric: true }));
   return {
     brands: [...new Set(ps.map((p) => p.brand))].sort(),
     materials: [...new Set(ps.map((p) => p.material))].sort(),
+    warranties: distinct('warranty'),
+    waterResistances: distinct('waterResistance'),
+    wheels: distinct('wheel'),
+    zippers: distinct('zipper'),
     sizes: [...new Set(db.variants.filter((v) => vids.has(v.variantId)).map((v) => v.size))]
       .sort((a, b) => parseFloat(a) - parseFloat(b) || a.localeCompare(b)),
     colors: db.colors.filter((c) => colorIds.has(c.colorId)),

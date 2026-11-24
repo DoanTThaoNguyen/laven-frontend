@@ -27,8 +27,12 @@ function load() {
 export const db = load();
 
 let timer;
-export function save() {
+export function save({ immediate = false } = {}) {
   clearTimeout(timer);
+  if (immediate) {
+    localStorage.setItem(KEY, JSON.stringify(db));
+    return;
+  }
   timer = setTimeout(() => {
     try { localStorage.setItem(KEY, JSON.stringify(db)); } catch { /* đầy bộ nhớ thì thôi */ }
   }, 100);
@@ -113,7 +117,7 @@ export function productView(product) {
       ...v,
       colors: db.colorStocks
         .filter((s) => s.variantId === v.variantId)
-        .map((s) => ({ ...byId.color(s.colorId), stock: s.stock })),
+        .map((s) => ({ ...byId.color(s.colorId), stock: s.stock, imageUrl: s.imageUrl })),
     }));
   const colorMap = new Map();
   variants.forEach((v) => v.colors.forEach((c) => colorMap.set(c.colorId, c)));
@@ -130,6 +134,8 @@ export function productView(product) {
     variants,
     colors: [...colorMap.values()],
     totalStock: variants.reduce((s, v) => s + v.colors.reduce((t, c) => t + c.stock, 0), 0),
+    images: images.sort((a, b) => Number(b.productImageId === product.coverImageId)
+      - Number(a.productImageId === product.coverImageId) || (a.displayOrder ?? Infinity) - (b.displayOrder ?? Infinity)),
     imageCount: Math.max(images.length, 1),
   };
 }

@@ -103,10 +103,13 @@ export function productPromotionsFor(product) {
 /** Sản phẩm kèm giá bán, giá sau KM, biến thể, màu, tồn kho → dùng cho mọi màn hình */
 export function productView(product) {
   const category = byId.category(product.categoryId);
-  const salePrice = calcSalePrice(product.originalPrice, category?.packagingCost ?? 0);
+  const variantPrices = db.variants.filter((variant) => variant.productId === product.productId)
+    .map((variant) => variant.originalPrice ?? product.originalPrice).filter(Number.isFinite);
+  const originalPrice = variantPrices.length ? Math.min(...variantPrices) : product.originalPrice;
+  const salePrice = Number.isFinite(originalPrice) ? calcSalePrice(originalPrice, category?.packagingCost ?? 0) : null;
   let best = null;
   let bestD = 0;
-  for (const p of productPromotionsFor(product)) {
+  for (const p of salePrice == null ? [] : productPromotionsFor(product)) {
     const d = productDiscount(p, salePrice);
     if (d > bestD) { bestD = d; best = p; }
   }
@@ -128,7 +131,7 @@ export function productView(product) {
     categoryName: category?.categoryName,
     displayName: `${category?.categoryName ?? ''} ${product.brand} ${product.productName}`.trim(),
     salePrice,
-    finalPrice: salePrice - bestD,
+    finalPrice: salePrice == null ? null : salePrice - bestD,
     discount: bestD,
     bestPromotion: best,
     variants,

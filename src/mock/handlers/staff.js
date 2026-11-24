@@ -253,12 +253,11 @@ export async function saveProduct(data) {
   if (!data.productName?.trim()) fail(400, 'Tên sản phẩm không được rỗng');
   if (!data.categoryId) fail(400, 'Vui lòng chọn loại sản phẩm');
   if (!data.brand?.trim()) fail(400, 'Thương hiệu không được rỗng');
-  if (!(Number(data.originalPrice) > 1000)) fail(400, 'Giá nhập phải lớn hơn 1.000 đồng');
   const max = Number(data.maxQuantityPerOrder) || 5;
   if (max < 1) fail(400, 'Số lượng tối đa mỗi đơn phải ≥ 1');
   const fields = {
     productName: data.productName.trim(), categoryId: data.categoryId, brand: data.brand.trim(), origin: data.origin || null,
-    material: data.material || null, originalPrice: Number(data.originalPrice), description: data.description || null,
+    material: data.material || null, description: data.description || null,
     waterResistance: data.waterResistance || null, wheel: data.wheel || null, zipper: data.zipper || null,
     warranty: data.warranty || null, maxQuantityPerOrder: max,
   };

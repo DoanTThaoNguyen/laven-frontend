@@ -5,7 +5,7 @@ import AdminLayout from '../../layouts/AdminLayout.jsx';
 import { Icon } from '../../components/Icon.jsx';
 import { useAsync, Spinner, Empty, Field, usePaged, Pager, ReasonModal, ProductImage, Badge, ErrorBox } from '../../components/ui.jsx';
 import { listProductsAdmin, getProductAdmin, saveProduct, setProductStatus, listCategoriesAdmin, createProductDraft } from '../../services/productAdminService.js';
-import { calcSalePrice } from '../../utils/pricing.js';
+import { USE_MOCK } from '../../api/http.js';
 import { useToast } from '../../store/hooks.js';
 import { money } from '../../utils/format.js';
 
@@ -60,7 +60,7 @@ export function AdminProductsPage({ query }) {
   );
 }
 
-const EMPTY = { productName: '', categoryId: '', brand: '', origin: '', material: '', originalPrice: '', description: '', waterResistance: '', wheel: '', zipper: '', warranty: '', maxQuantityPerOrder: 5 };
+const EMPTY = { productName: '', categoryId: '', brand: '', origin: '', material: '', description: '', waterResistance: '', wheel: '', zipper: '', warranty: '', maxQuantityPerOrder: 5 };
 
 export function AdminProductFormPage({ params }) {
   const isNew = !params.id;
@@ -83,17 +83,17 @@ export function AdminProductFormPage({ params }) {
   const displayName = cat && f.brand.trim() && f.productName.trim()
     ? [cat.categoryName, f.brand.trim(), f.productName.trim()].join(' ')
     : '—';
-  const sale = cat && Number(f.originalPrice) > 0 ? calcSalePrice(Number(f.originalPrice), cat.packagingCost) : 0; // giá bán dự kiến
   async function submit(event) {
     event.preventDefault();
     setBusy(true);
     try {
-      const details = { ...f, originalPrice: Number(f.originalPrice),
-        maxQuantityPerOrder: Number(f.maxQuantityPerOrder || 5) };
+      const details = { ...f, maxQuantityPerOrder: Number(f.maxQuantityPerOrder || 5) };
       if (isNew) {
         const { categoryId, ...data } = details;
-        const saved = await createProductDraft({ requestId, variants: [], imageCount: 0, product: { ...data, category: { categoryId } } });
-        toast.success('Đã lưu bản nháp');
+        const saved = USE_MOCK
+          ? await createProductDraft({ requestId, variants: [], imageCount: 0, product: { ...data, category: { categoryId } } })
+          : await saveProduct(details);
+        toast.success(USE_MOCK ? 'Đã lưu bản nháp' : 'Đã lưu sản phẩm');
         navigate('/admin/inventory' + buildQuery({ product: saved.productId }));
       } else {
         await saveProduct({ ...details, productId: p.productId });
@@ -142,15 +142,8 @@ export function AdminProductFormPage({ params }) {
 
         <div className="stack sticky" style={{ gap: 16, top: 88 }}>
           <div className="card">
-            <div className="card-header"><h3>Giá & giới hạn</h3></div>
+            <div className="card-header"><h3>Giới hạn mua</h3></div>
             <fieldset className="card-body stack draft-fieldset" style={{ gap: 14 }} disabled={busy}>
-              <Field label="Giá nhập (đồng)" required hint="Phải lớn hơn 1.000 đồng"><input className="input" required min={1001} type="number" value={f.originalPrice} onChange={set('originalPrice')} /></Field>
-              <div className="draft-computed">
-                <span className="small muted">Giá bán</span>
-                <output>{sale ? money(sale) : '—'}</output>
-                <div className="xs muted">(Giá nhập + Phí đóng gói {cat ? money(cat.packagingCost) : '—'}) / 70%, làm tròn lên hàng nghìn</div>
-                {p?.discount > 0 && <div className="small" style={{ color: 'var(--danger)' }}>Đang KM: {money(p.finalPrice)} ({p.bestPromotion?.name})</div>}
-              </div>
               <Field label="Số lượng tối đa mỗi biến thể–màu / đơn" hint="Để trống thì mặc định 5"><input className="input" type="number" min={1} value={f.maxQuantityPerOrder} onChange={set('maxQuantityPerOrder')} /></Field>
             </fieldset>
             <div className="card-footer row" style={{ justifyContent: 'flex-end' }}>

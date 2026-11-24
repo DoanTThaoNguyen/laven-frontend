@@ -1,5 +1,14 @@
 {
   "rules": {
+    "chatReadCursors": {
+      "$readerId": {
+        ".read": "auth != null && auth.uid === $readerId && (auth.token.role === 'CUSTOMER' || auth.token.role === 'STAFF' || auth.token.role === 'ADMIN')",
+        "$customerId": {
+          ".write": "auth != null && auth.uid === $readerId && newData.exists() && ((auth.token.role === 'CUSTOMER' && auth.uid === $customerId) || auth.token.role === 'STAFF' || auth.token.role === 'ADMIN')",
+          ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 120 && root.child('chats').child($customerId).child('messages').child(newData.val()).exists()"
+        }
+      }
+    },
     "chats": {
       ".read": "auth != null && (auth.token.role === 'STAFF' || auth.token.role === 'ADMIN')",
       "$customerId": {
@@ -7,7 +16,7 @@
         "messages": {
           "$messageId": {
             ".write": "auth != null && !data.exists() && newData.exists() && newData.child('senderId').val() === auth.uid && ((auth.token.role === 'CUSTOMER' && auth.uid === $customerId) || auth.token.role === 'STAFF' || auth.token.role === 'ADMIN')",
-            ".validate": "newData.hasChildren(['senderId', 'senderRole', 'content', 'sentAt'])",
+            ".validate": "newData.hasChildren(['senderId', 'content', 'sentAt'])",
             "senderId": {
               ".validate": "newData.isString()"
             },

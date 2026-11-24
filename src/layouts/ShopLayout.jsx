@@ -2,9 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, navigate, useLocation, buildQuery } from '../router.jsx';
 import { Icon } from '../components/Icon.jsx';
 import { useAuth, useCart, useToast } from '../store/hooks.js';
-// Bong bóng chat (TV1): có file thì hiện, chưa có thì bỏ qua – khung chung không cần file tạm
-const CHAT = import.meta.glob('../components/ChatWidget.jsx', { eager: true });
-const ChatWidget = CHAT['../components/ChatWidget.jsx']?.default || (() => null);
+import ChatWidget from '../components/ChatWidget.jsx';
 import { ROLE, initials } from '../utils/format.js';
 import { USE_MOCK } from '../api/http.js';
 import { resolveCatalogCategory } from '../utils/catalogCategories.js';
@@ -138,9 +136,9 @@ function Header() {
     }, 150);
   }
   const categoryGroup = resolveCatalogCategory(query.category).group;
-  const isCat = (group) => path === '/products' && categoryGroup === group;
+  const isCat = (group) => path === '/products' && !query.onSale && categoryGroup === group;
   const allProducts = path === '/products' && !query.category && !query.onSale && !query.brand;
-  const promotions = path === '/products' && !query.category && !!query.onSale;
+  const promotions = path === '/products' && !!query.onSale;
   return (
     <header className="header">
       <div className="container header-main">

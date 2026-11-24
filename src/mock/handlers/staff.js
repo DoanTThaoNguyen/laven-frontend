@@ -241,7 +241,11 @@ export async function getProductAdmin(id) {
   staff();
   const p = byId.product(id);
   if (!p) fail(404, 'Không tìm thấy sản phẩm');
-  return productView(p);
+  const product = productView(p);
+  return { ...product, variants: product.variants.map((variant) => {
+    const originalPrice = variant.originalPrice ?? p.originalPrice;
+    return { ...variant, originalPrice, salePrice: calcSalePrice(originalPrice, product.category?.packagingCost ?? 0) };
+  }) };
 }
 /** POST /api/staff/products  |  PUT /api/staff/products/{id} */
 export async function saveProduct(data) {
@@ -352,18 +356,27 @@ export async function saveVariant(productId, v) {
   if (!v.size?.trim()) fail(400, 'Kích thước không được rỗng');
   const nums = ['weight', 'capacity', 'length', 'width', 'height'];
   for (const k of nums) if (v[k] !== '' && v[k] != null && Number(v[k]) <= 0) fail(400, 'Thông số phải lớn hơn 0');
-  const data = { size: v.size.trim(), ...Object.fromEntries(nums.map((k) => [k, v[k] === '' ? null : Number(v[k])])) };
+  const originalPrice = Number(v.originalPrice);
+  if (!Number.isInteger(originalPrice) || originalPrice <= 1000 || originalPrice > 2147483647) fail(400, 'Giá nhập phải là số nguyên lớn hơn 1.000 đồng');
+  const data = { size: v.size.trim(), originalPrice, ...Object.fromEntries(nums.map((k) => [k, v[k] === '' || v[k] == null ? null : Number(v[k])])) };
   if (v.variantId) Object.assign(byId.variant(v.variantId), data);
   else db.variants.push({ variantId: genId('VAR'), productId, ...data });
   save();
 }
 /** PUT /api/staff/stocks  body: { variantId, colorId, stock } */
-export async function setStock(variantId, colorId, stock) {
+export async function setStock(variantId, colorId, stock, imageUrl) {
   staff();
   const n = Number(stock);
   if (!Number.isInteger(n) || n < 0) fail(400, 'Tồn kho phải là số nguyên không âm');
   const s = stockOf(variantId, colorId);
-  if (s) s.stock = n; else db.colorStocks.push({ variantId, colorId, stock: n });
+  if (s) s.stock = n; else db.colorStocks.push({ variantId, colorId, stock: n, imageUrl });
+  save();
+}
+export async function updateStockImage(variantId, colorId, imageUrl) {
+  staff();
+  const stock = stockOf(variantId, colorId);
+  if (!stock) fail(404, 'Không tìm thấy biến thể màu');
+  stock.imageUrl = imageUrl;
   save();
 }
 export async function listColors() { return [...db.colors]; }

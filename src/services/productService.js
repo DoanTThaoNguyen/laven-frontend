@@ -22,6 +22,7 @@ function presentProduct(product) {
     displayName: product.displayName ?? product.productDisplayName ?? [product.brand, product.productName].filter(Boolean).join(' '),
     images: product.images ?? product.productImages,
     colors: product.colors ?? [],
+    salePrice: product.salePrice ?? product.minSalePrice,
     finalPrice: product.finalPrice ?? product.salePrice ?? product.minSalePrice,
   };
 }
@@ -78,19 +79,29 @@ async function loadProduct(id) {
 export async function getFeaturedProducts(category) {
   if (USE_MOCK) {
     const products = await getProducts({ category, sort: 'newest' });
+    const { db } = await import('../mock/store.js');
+    const completed = new Set(db.orders.filter(({ orderStatus }) => orderStatus === 'COMPLETED').map(({ orderId }) => orderId));
+    const variants = new Map(db.variants.map(({ variantId, productId }) => [variantId, productId]));
+    const sold = new Map();
+    for (const { orderId, variantId, quantity } of db.orderDetails) {
+      if (!completed.has(orderId)) continue;
+      const id = variants.get(variantId);
+      sold.set(id, (sold.get(id) ?? 0) + quantity);
+    }
     return products.filter((product) => product.totalStock > 0)
       .sort((a, b) => a.productName.localeCompare(b.productName, 'vi') || a.productId.localeCompare(b.productId))
       .slice(0, 5).map((product) => ({
-      ...product, featuredSize: product.variants?.find((variant) => variant.colors?.some((color) => color.stock > 0))?.size,
+      ...product, soldCount: sold.get(product.productId) ?? 0,
+      featuredSize: product.variants?.find((variant) => variant.colors?.some((color) => color.stock > 0))?.size,
     }));
   }
   const ids = category ? resolveCatalogCategory(category, await getCategories()).ids : [undefined];
   const lists = await Promise.all(ids.map((categoryId) => http.get('/api/public/products/featured', { params: { categoryId } })));
-  if (lists.length === 1) return lists[0].map(({ product, size }) => ({ ...presentProduct(product), featuredSize: size }));
+  if (lists.length === 1) return lists[0].map(({ product, size, soldCount }) => ({ ...presentProduct(product), featuredSize: size, soldCount }));
   return lists.flat().sort((a, b) => b.score - a.score
     || a.product.productName.localeCompare(b.product.productName, 'vi')
     || a.product.productId.localeCompare(b.product.productId))
-    .slice(0, 5).map(({ product, size }) => ({ ...presentProduct(product), featuredSize: size }));
+    .slice(0, 5).map(({ product, size, soldCount }) => ({ ...presentProduct(product), featuredSize: size, soldCount }));
 }
 
 let pendingCategories;
@@ -109,6 +120,7 @@ export async function getFilterOptions() {
     .sort((a, b) => a.localeCompare(b, 'vi', { numeric: true }));
   return {
     brands: distinct(products, 'brand'), materials: distinct(products, 'material'), colors, sizes: distinct(variants, 'size'),
+    maxCatalogPrice: products.reduce((max, product) => Math.max(max, product.maxSalePrice ?? product.salePrice ?? 0), 0),
     warranties: distinct(products, 'warranty', true), waterResistances: distinct(products, 'waterResistance', true),
     wheels: distinct(products, 'wheel', true), zippers: distinct(products, 'zipper', true),
   };

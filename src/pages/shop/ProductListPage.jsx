@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { Link, navigate, buildQuery } from '../../router.jsx';
 import { Icon } from '../../components/Icon.jsx';
-import ProductCard from '../../components/ProductCard.jsx';
+import CatalogResults from './CatalogResults.jsx';
 import CatalogFilterDrawer from './CatalogFilterDrawer.jsx';
-import { useAsync, Empty, ErrorBox, usePaged, Pager } from '../../components/ui.jsx';
+import SaleCatalog from './SaleCatalog.jsx';
+import { useAsync, Empty, ErrorBox } from '../../components/ui.jsx';
 import { getProducts, getCategories, getFilterOptions } from '../../services/productService.js';
 import { resolveCatalogCategory } from '../../utils/catalogCategories.js';
+import { money } from '../../utils/format.js';
 
 const priceRanges = [
   ['', '', 'Tất cả mức giá'],
@@ -28,11 +30,48 @@ const emptyFilters = {
   ...Object.fromEntries(extraFilters.map(([key]) => [key, ''])),
 };
 
-function QuickPrice({ group, value, onSelect }) {
+const PRICE_STEP = 50_000;
+
+function PriceSlider({ value, maxCatalogPrice, onApply }) {
+  const [appliedMin, appliedMax] = value.split(':');
+  const upper = Math.ceil(Math.max(PRICE_STEP, maxCatalogPrice || 10_000_000,
+    Number(appliedMin) || 0, Number(appliedMax) || 0) / PRICE_STEP) * PRICE_STEP;
+  const initialMin = Math.floor(Math.max(0, Number(appliedMin) || 0) / PRICE_STEP) * PRICE_STEP;
+  const initialMax = appliedMax === '' ? upper : Math.ceil(Math.max(0, Number(appliedMax) || 0) / PRICE_STEP) * PRICE_STEP;
+  const [draft, setDraft] = useState(null);
+  const [min, max] = draft ?? [initialMin, initialMax];
+  const apply = () => {
+    const minPrice = min === initialMin ? appliedMin : min ? String(min) : '';
+    const maxPrice = max === initialMax ? appliedMax : max === upper ? '' : String(max);
+    onApply(maxPrice !== '' && Number(minPrice) > Number(maxPrice)
+      ? { minPrice: String(min), maxPrice: String(max) }
+      : { minPrice, maxPrice });
+  };
+
+  return <div className="quick-price-slider" role="group" aria-label="Chọn khoảng giá">
+    <div className="quick-price-values"><span>{money(min)}</span><span>{money(max)}</span></div>
+    <div className="quick-price-track" style={{ '--price-start': `${min / upper * 100}%`, '--price-end': `${max / upper * 100}%` }}>
+      <input type="range" min={0} max={upper} step={PRICE_STEP} value={min} aria-label="Giá thấp nhất" aria-valuetext={money(min)}
+        onChange={(event) => setDraft([Math.min(Number(event.target.value), max), max])} />
+      <input type="range" min={0} max={upper} step={PRICE_STEP} value={max} aria-label="Giá cao nhất" aria-valuetext={money(max)}
+        onChange={(event) => setDraft([min, Math.max(Number(event.target.value), min)])} />
+    </div>
+    <button type="button" className="btn btn-primary btn-sm" disabled={min === initialMin && max === initialMax} onClick={apply}>
+      Áp dụng
+    </button>
+  </div>;
+}
+
+function QuickPrice({ group, value, maxCatalogPrice, onSelect }) {
   const [open, setOpen] = useState(false);
   const root = useRef(null);
   const button = useRef(null);
   const id = useId();
+  const select = (patch) => {
+    setOpen(false);
+    button.current?.focus();
+    onSelect(patch);
+  };
 
   useEffect(() => {
     if (!open) return;
@@ -58,13 +97,11 @@ function QuickPrice({ group, value, onSelect }) {
         Giá <Icon name="chevronDown" size={15} />
       </button>
       {open && <div className="quick-price-menu" id={id} role="group" aria-label="Khoảng giá">
+        <PriceSlider key={`${value}:${maxCatalogPrice ?? ''}`} value={value} maxCatalogPrice={maxCatalogPrice} onApply={select} />
+        <div className="quick-price-caption">Các mức giá phổ biến</div>
         {group.choices.map(([choice, label]) => (
           <label className="quick-price-option" key={choice}>
-            <input name={id} type="radio" checked={value === choice} onChange={() => {
-              setOpen(false);
-              button.current?.focus();
-              onSelect(group.toPatch(choice));
-            }} /><span>{label}</span>
+            <input name={id} type="radio" checked={value === choice} onChange={() => select(group.toPatch(choice))} /><span>{label}</span>
           </label>
         ))}
       </div>}
@@ -81,6 +118,12 @@ function createFilter(id, label, entries) {
 }
 
 export default function ProductListPage({ query }) {
+  const hasCatalogFilters = Object.entries(query).some(([key, value]) => value
+    && !['onSale', 'category', 'minDiscount', 'sort'].includes(key));
+  return query.onSale && !hasCatalogFilters ? <SaleCatalog query={query} /> : <StandardProductList query={query} />;
+}
+
+function StandardProductList({ query }) {
   const set = (patch) => navigate('/products' + buildQuery({ ...productQuery, ...patch }));
   const { type, ...productQuery } = query;
   const queryKey = JSON.stringify(productQuery);
@@ -90,7 +133,6 @@ export default function ProductListPage({ query }) {
   const [showFilter, setShowFilter] = useState(false);
   const { name: categoryName } = resolveCatalogCategory(query.category, categories.data ?? []);
   const visibleProducts = products.data;
-  const paged = usePaged(visibleProducts, 12, JSON.stringify(query));
   const title = query.keyword ? `Kết quả cho “${query.keyword}”`
     : categoryName || (query.onSale ? 'Sản phẩm đang khuyến mãi' : 'Tất cả sản phẩm');
   const priceKey = `${query.minPrice ?? ''}:${query.maxPrice ?? ''}`;
@@ -145,7 +187,7 @@ export default function ProductListPage({ query }) {
           <button className="btn btn-outline catalog-filter-button" type="button" aria-haspopup="dialog" onClick={() => setShowFilter(true)}>
             <Icon name="filter" size={17} /> Bộ lọc {drawerFilterCount > 0 && <span className="catalog-filter-count">{drawerFilterCount}</span>}
           </button>
-          <QuickPrice key={query.category} group={priceFilter} value={priceKey} onSelect={set} />
+          <QuickPrice key={query.category} group={priceFilter} value={priceKey} maxCatalogPrice={options.data?.maxCatalogPrice} onSelect={set} />
         </div>
         <select className="select catalog-sort" aria-label="Sắp xếp sản phẩm" value={query.sort || 'newest'} onChange={(event) => set({ sort: event.target.value })}>
             <option value="newest">Mới nhất</option>
@@ -177,10 +219,7 @@ export default function ProductListPage({ query }) {
           Thử bỏ bớt bộ lọc hoặc tìm với từ khóa khác.
         </Empty></div>
       ) : (
-        <>
-          <div className="product-grid">{paged.items.map((product) => <ProductCard key={product.productId} p={product} />)}</div>
-          <div className="mt-24"><Pager p={paged} /></div>
-        </>
+        <CatalogResults key={queryKey} products={visibleProducts} />
       )}
     </div>
   );

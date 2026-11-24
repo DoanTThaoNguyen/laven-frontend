@@ -5,23 +5,38 @@ import ProductArt from './ProductArt.jsx';
 import { ORDER_STATUS, PAYMENT_STATUS, RETURN_STATUS } from '../utils/format.js';
 
 /** Gọi hàm async khi component hiện ra; trả { data, loading, error, reload } */
-export function useAsync(fn, deps = []) {
+export function useAsync(fn, deps = [], refreshMs = 0) {
   const [state, setState] = useState({ data: null, loading: true, error: null });
   const generation = useRef(0);
+  const pending = useRef(false);
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const run = useCallback(() => {
+  const run = useCallback((background = false) => {
+    if (background && pending.current) return;
     const request = ++generation.current;
-    setState((s) => ({ ...s, loading: true, error: null }));
+    pending.current = true;
+    if (!background) setState((s) => ({ ...s, loading: true, error: null }));
     return Promise.resolve().then(fn).then(
       (data) => { if (request === generation.current) setState({ data, loading: false, error: null }); },
-      (error) => { if (request === generation.current) setState({ data: null, loading: false, error }); },
-    );
+      (error) => { if (request === generation.current && !background) setState({ data: null, loading: false, error }); },
+    ).finally(() => { if (request === generation.current) pending.current = false; });
   }, deps);
   useEffect(() => {
     run();
     return () => { generation.current += 1; };
   }, [run]);
-  return { ...state, reload: run };
+  useEffect(() => {
+    if (!refreshMs) return;
+    const refresh = () => { if (document.visibilityState === 'visible') run(true); };
+    const interval = window.setInterval(refresh, refreshMs);
+    document.addEventListener('visibilitychange', refresh);
+    window.addEventListener('focus', refresh);
+    return () => {
+      window.clearInterval(interval);
+      document.removeEventListener('visibilitychange', refresh);
+      window.removeEventListener('focus', refresh);
+    };
+  }, [run, refreshMs]);
+  return { ...state, reload: useCallback(() => run(), [run]) };
 }
 
 export function Spinner() { return <div className="spinner" />; }

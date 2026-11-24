@@ -1,9 +1,10 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, navigate, useLocation } from '../router.jsx';
 import { Icon } from '../components/Icon.jsx';
 import { useAuth, useToast } from '../store/hooks.js';
 import { ROLE, initials } from '../utils/format.js';
 import { MockRibbon } from './ShopLayout.jsx';
+import { useChatConnection } from '../store/useChatConnection.js';
 
 const MENU = [
   { grp: 'Tổng quan' },
@@ -25,11 +26,20 @@ const MENU = [
   { to: '/admin/compensation', icon: 'gift', label: 'KM bồi thường', admin: true },
 ];
 
-export default function AdminLayout({ title, actions, children }) {
+export default function AdminLayout({ title, actions, children, chatUnread }) {
   const { path } = useLocation();
-  const { user, isAdmin, logout } = useAuth();
+  const { user, isAdmin, isStaff, logout } = useAuth();
   const toast = useToast();
   const [navigationOpen, setNavigationOpen] = useState(false);
+  const { client } = useChatConnection(isStaff && chatUnread === undefined ? user : null);
+  const [sidebarUnread, setSidebarUnread] = useState(0);
+  useEffect(() => {
+    setSidebarUnread(0);
+    if (client) return client.subscribeConversations((conversations) => {
+      setSidebarUnread(conversations.reduce((sum, { unread }) => sum + unread, 0));
+    }, () => setSidebarUnread(0), { includeCustomers: false });
+  }, [client]);
+  const unread = chatUnread ?? sidebarUnread;
   const active = (m) => (m.exact ? path === m.to : path === m.to || path.startsWith(m.to + '/'));
   return (
     <div className="admin laven-admin">
@@ -40,7 +50,10 @@ export default function AdminLayout({ title, actions, children }) {
         <Link to="/admin" className="logo" onClick={() => setNavigationOpen(false)}>LAVEN<span>.</span><small>QUẢN TRỊ</small></Link>
         {MENU.filter((m) => !m.admin || isAdmin).map((m, i) =>
           m.grp ? <div key={i} className="grp">{m.grp}</div> : (
-            <Link key={m.to} to={m.to} className={active(m) ? 'active' : ''} aria-current={active(m) ? 'page' : undefined} onClick={() => setNavigationOpen(false)}><Icon name={m.icon} size={18} /> {m.label}</Link>
+            <Link key={m.to} to={m.to} className={active(m) ? 'active' : ''} aria-current={active(m) ? 'page' : undefined} onClick={() => setNavigationOpen(false)}>
+              <Icon name={m.icon} size={18} /> {m.label}
+              {m.to === '/admin/chat' && unread > 0 && <span className="admin-chat-unread" aria-label={`${unread} tin chưa đọc`}>{unread > 99 ? '99+' : unread}</span>}
+            </Link>
           ))}
         <div className="grp">Khác</div>
         <Link to="/"><Icon name="home" size={18} /> Xem cửa hàng</Link>

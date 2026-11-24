@@ -1,10 +1,10 @@
 import { Link } from '../../router.jsx';
 import { Icon } from '../../components/Icon.jsx';
-import ProductCard from '../../components/ProductCard.jsx';
+import { HomeSaleShelf } from './SaleCatalog.jsx';
 import FeaturedShowroom from './FeaturedShowroom.jsx';
-import { useAsync, ErrorBox, ProductImage } from '../../components/ui.jsx';
-import { getProducts, getCategories } from '../../services/productService.js';
-import { resolveCatalogCategory } from '../../utils/catalogCategories.js';
+import { useAsync, ProductImage } from '../../components/ui.jsx';
+import { getCategories } from '../../services/productService.js';
+import { catalogGroupForName } from '../../utils/catalogCategories.js';
 
 const categories = [
   { id: 'vali', name: 'Vali kéo', type: 'Vali', description: 'Xách tay và ký gửi', color: '#b49670' },
@@ -19,28 +19,8 @@ const benefits = [
   ['card', 'Thanh toán linh hoạt', 'COD hoặc VietQR'],
 ];
 
-function ProductShelf({ title, to, result, empty, featured = false }) {
-  return (
-    <section className={`store-section retail-shelf ${featured ? 'retail-shelf-sale' : ''}`}>
-      <div className="section-head">
-        <h2 className="section-title mb-0">{featured && <Icon name="tag" size={26} />}{title}</h2>
-        <Link className="store-link" to={to}>Xem tất cả <Icon name="chevronRight" size={16} /></Link>
-      </div>
-      {result.loading ? (
-        <div className="product-grid" aria-busy="true" aria-label="Đang tải sản phẩm">
-          {Array.from({ length: 4 }, (_, index) => <div className="store-placeholder" key={index} />)}
-        </div>
-      ) : result.error ? <ErrorBox error={result.error} /> : result.data?.length ? (
-        <div className="product-grid">{result.data.slice(0, 4).map((product) => <ProductCard key={product.productId} p={product} />)}</div>
-      ) : <p className="muted">{empty}</p>}
-    </section>
-  );
-}
-
 export default function HomePage() {
   const categoryData = useAsync(getCategories, []);
-  const sale = useAsync(() => getProducts({ onSale: 1, sort: 'discount' }), []);
-  const newest = useAsync(() => getProducts({ sort: 'newest' }), []);
 
   return (
     <div className="container storefront-home">
@@ -60,7 +40,7 @@ export default function HomePage() {
 
       <section className="store-section">
         <div className="section-head">
-          <h2 className="section-title mb-0">Mua theo danh mục</h2>
+          <h2 className="section-title mb-0">Có phải bạn đang tìm ?</h2>
           <Link className="store-link" to="/products">Tất cả sản phẩm <Icon name="chevronRight" size={16} /></Link>
         </div>
         <div className="store-categories">
@@ -69,7 +49,7 @@ export default function HomePage() {
               <div className="store-category-art" aria-hidden="true"><ProductImage color={color} product={{
                 categoryName: type,
                 imageUrl: (categoryData.data ?? []).find((category) => category.imageUrl
-                  && resolveCatalogCategory(category.categoryId, categoryData.data).group === id)?.imageUrl,
+                  && catalogGroupForName(category.categoryName)?.key === id)?.imageUrl,
               }} /></div>
               <div className="store-category-copy"><h3>{name}</h3><p>{description}</p><Icon name="chevronRight" size={19} /></div>
             </Link>
@@ -78,8 +58,7 @@ export default function HomePage() {
       </section>
 
       <FeaturedShowroom />
-      <ProductShelf title="Đang giảm giá" to="/products?onSale=1" result={sale} empty="Hiện chưa có sản phẩm giảm giá." featured />
-      <ProductShelf title="Hàng mới về" to="/products" result={newest} empty="Hiện chưa có sản phẩm mới." />
+      <HomeSaleShelf />
 
       <div className="store-benefits">
         {benefits.map(([icon, title, text]) => (

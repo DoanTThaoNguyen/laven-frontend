@@ -58,6 +58,7 @@ export async function getFilterOptions() {
     .sort((a, b) => a.localeCompare(b, 'vi', { numeric: true }));
   return {
     brands: [...new Set(ps.map((p) => p.brand))].sort(),
+    maxCatalogPrice: ps.reduce((max, product) => Math.max(max, productView(product).finalPrice ?? 0), 0),
     materials: [...new Set(ps.map((p) => p.material))].sort(),
     warranties: distinct('warranty'),
     waterResistances: distinct('waterResistance'),

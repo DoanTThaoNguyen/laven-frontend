@@ -6,8 +6,30 @@ export async function connectChat(user) {
     const { connectFirebaseChat } = await import('./firebaseChatService.js');
     return connectFirebaseChat(user.userId);
   }
+  const cursorKey = (customerId) => `laven-chat-cursor:${user.userId}:${customerId}`;
+  const readCursor = (customerId) => localStorage.getItem(cursorKey(customerId)) ?? '';
+  async function advanceReadCursor(customerId, messageId) {
+    if (messageId <= readCursor(customerId)) return;
+    localStorage.setItem(cursorKey(customerId), messageId);
+    listeners.forEach((fn) => fn());
+  }
   return {
-    subscribeMessages, subscribeConversations, markReadByStaff,
+    subscribeMessages,
+    subscribeConversations: (callback, _onError, options) => subscribeConversations(callback, readCursor, options),
+    markReadByStaff(customerId, messages = toList(read()[customerId])) {
+      const latest = messages.reduce((id, message) => message.nguoiGuiId === customerId && message.id > id ? message.id : id, '');
+      return advanceReadCursor(customerId, latest);
+    },
+    subscribeReadCursor(customerId, callback) {
+      const key = cursorKey(customerId);
+      const refresh = () => callback(localStorage.getItem(key) ?? '');
+      const onStorage = (event) => { if (event.key === key) refresh(); };
+      refresh();
+      listeners.add(refresh);
+      window.addEventListener('storage', onStorage);
+      return () => { listeners.delete(refresh); window.removeEventListener('storage', onStorage); };
+    },
+    advanceReadCursor,
     sendMessage: (customerId, text) => sendMessage(customerId, user.userId, text,
       user.role === 'CUSTOMER' ? { fullName: user.fullName, email: user.email } : undefined),
     close() {},
@@ -24,14 +46,20 @@ function write(data) {
   localStorage.setItem(KEY, JSON.stringify(data));
   listeners.forEach((fn) => fn());
 }
-if (USE_MOCK) window.addEventListener('storage', (e) => { if (e.key === KEY) listeners.forEach((fn) => fn()); });
+if (USE_MOCK) window.addEventListener('storage', (e) => {
+  if (e.key === KEY || e.key?.startsWith('laven-chat-cursor:')) listeners.forEach((fn) => fn());
+});
 
 const pad = (n) => String(n).padStart(2, '0');
 export function guiLucNow() {
   const d = new Date();
   return `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
 }
-const pushId = () => '-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+let latestMockTime = 0;
+const pushId = () => {
+  latestMockTime = Math.max(Date.now(), latestMockTime + 1);
+  return '-' + latestMockTime.toString(36) + Math.random().toString(36).slice(2, 8);
+};
 
 function toList(conv) {
   return Object.entries(conv?.messages || {}).map(([id, m]) => ({ id, ...m }));
@@ -53,29 +81,23 @@ export function sendMessage(customerId, nguoiGuiId, noiDung, customer) {
   data[customerId] ||= { messages: {} };
   if (customer) data[customerId].customer = customer;
   data[customerId].messages[pushId()] = { guiLuc: guiLucNow(), nguoiGuiId, noiDung: text };
-  data[customerId].lastReadByStaff = nguoiGuiId !== customerId ? Date.now() : data[customerId].lastReadByStaff || 0;
   write(data);
 }
 
-export function markReadByStaff(customerId) {
-  const data = read();
-  if (!data[customerId]) return;
-  data[customerId].lastReadByStaff = Date.now();
-  localStorage.setItem(KEY, JSON.stringify(data));
-}
-
 /** Danh sách hội thoại cho nhân viên (mới nhất trước) */
-export function subscribeConversations(cb) {
+function subscribeConversations(cb, readCursor, { before } = {}) {
   const run = () => {
     const data = read();
-    const list = Object.entries(data).map(([customerId, conv]) => {
+    const keys = Object.keys(data).sort().filter((id) => !before || id < before).slice(-10);
+    const list = keys.map((customerId) => {
+      const conv = data[customerId];
       const msgs = toList(conv);
       const last = msgs[msgs.length - 1];
-      const unread = msgs.filter((m) => m.nguoiGuiId === customerId && parseGuiLuc(m.guiLuc) > (conv.lastReadByStaff || 0)).length;
+      const cursor = readCursor(customerId);
+      const unread = msgs.filter((m) => m.nguoiGuiId === customerId && m.id > cursor).length;
       return { customerId, customer: conv.customer || null, last, unread };
     }).filter((c) => c.last);
-    list.sort((a, b) => parseGuiLuc(b.last.guiLuc) - parseGuiLuc(a.last.guiLuc));
-    cb(list);
+    cb(list, keys.length === 10 ? keys[0] : null);
   };
   run();
   listeners.add(run);

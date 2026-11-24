@@ -1,7 +1,6 @@
 import { Link } from '../../router.jsx';
 import { ErrorBox, Spinner, useAsync } from '../../components/ui.jsx';
 import { getShipCosts } from '../../services/productService.js';
-import { money } from '../../utils/format.js';
 
 export default function PolicyPage() {
   const shipping = useAsync(getShipCosts, []);
@@ -18,11 +17,11 @@ export default function PolicyPage() {
       <section className="card card-body">
         <h2>Giao hàng toàn quốc</h2>
         <p>Phí vận chuyển được tính theo tỉnh / thành phố khi đặt hàng.</p>
-        <details><summary>Xem phí vận chuyển theo khu vực</summary>
+        <details><summary>Xem khu vực giao hàng</summary>
           {shipping.loading ? <Spinner /> : shipping.error ? <ErrorBox error={shipping.error} /> : (
             <div className="table-wrap"><table className="table">
-              <thead><tr><th>Tỉnh / thành phố</th><th>Phí vận chuyển</th></tr></thead>
-              <tbody>{shipping.data?.map(({ city, priceShip }) => <tr key={city}><td>{city}</td><td>{money(priceShip)}</td></tr>)}</tbody>
+              <thead><tr><th>Tỉnh / thành phố</th></tr></thead>
+              <tbody>{shipping.data?.map(({ city }) => <tr key={city}><td>{city}</td></tr>)}</tbody>
             </table></div>
           )}
         </details>

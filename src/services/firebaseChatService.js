@@ -1,6 +1,6 @@
 import { deleteApp, initializeApp } from 'firebase/app';
 import { inMemoryPersistence, initializeAuth, signInWithCustomToken } from 'firebase/auth';
-import { getDatabase, onValue, push, ref, set } from 'firebase/database';
+import { endBefore, getDatabase, limitToLast, onValue, orderByKey, push, query, ref, runTransaction, set } from 'firebase/database';
 import http from '../api/http.js';
 import { guiLucNow, parseGuiLuc } from './chatService.js';
 
@@ -32,33 +32,100 @@ export async function connectFirebaseChat(userId) {
     }
     const database = getDatabase(app);
     const customers = new Map((session.customers ?? []).map((customer) => [customer.userId, customer]));
-    const readThrough = new Map();
-    const conversationUpdates = new Set();
     const messagesRef = (customerId) => ref(database, `chats/${customerId}/messages`);
+    const cursorsPath = `chatReadCursors/${userId}`;
+    const cursorRef = (customerId) => ref(database, `${cursorsPath}/${customerId}`);
+    const localKey = `laven-firebase-read:${session.firebaseConfig.databaseURL}:${userId}`;
+    const localEvent = 'laven-firebase-read-updated';
+    const denied = (error) => /permission.denied/i.test(error?.code || error?.message || '');
+    const readLocal = () => {
+      try { return JSON.parse(localStorage.getItem(localKey)) ?? {}; } catch { return {}; }
+    };
+    function subscribeLocal(callback) {
+      const refresh = (event) => { if (event.key === localKey || event.detail === localKey) callback(readLocal()); };
+      window.addEventListener('storage', refresh);
+      window.addEventListener(localEvent, refresh);
+      return () => { window.removeEventListener('storage', refresh); window.removeEventListener(localEvent, refresh); };
+    }
+    async function advanceCursor(customerId, messageId) {
+      try {
+        await runTransaction(cursorRef(customerId), (current) => !current || messageId > current ? messageId : undefined);
+      } catch (error) {
+        if (!denied(error)) throw error;
+        const cursors = readLocal();
+        if (messageId <= (cursors[customerId] ?? '')) return;
+        cursors[customerId] = messageId;
+        localStorage.setItem(localKey, JSON.stringify(cursors));
+        window.dispatchEvent(new CustomEvent(localEvent, { detail: localKey }));
+      }
+    }
 
     return {
       subscribeMessages(customerId, callback, onError) {
         return onValue(messagesRef(customerId), (snapshot) => callback(messagesFrom(snapshot.val())), onError);
       },
-      subscribeConversations(callback, onError) {
-        let chats = {};
+      subscribeReadCursor(customerId, callback, onError) {
+        let remoteCursor;
+        const refresh = (local = readLocal()) => {
+          if (remoteCursor === undefined) return;
+          const cursor = local[customerId] ?? '';
+          callback(cursor > remoteCursor ? cursor : remoteCursor);
+        };
+        const stopLocal = subscribeLocal(refresh);
+        const stopRemote = onValue(cursorRef(customerId), (snapshot) => {
+          remoteCursor = snapshot.val() ?? '';
+          refresh();
+        }, (error) => {
+          if (!denied(error)) { onError?.(error); return; }
+          remoteCursor = '';
+          refresh();
+        });
+        return () => { stopRemote(); stopLocal(); };
+      },
+      advanceReadCursor: advanceCursor,
+      subscribeConversations(callback, onError, { before, includeCustomers = true } = {}) {
+        let chats;
+        let cursors;
+        let active = true;
+        const requested = new Set();
         const emit = () => {
-          const conversations = Object.entries(chats).flatMap(([customerId, chat]) => {
+          if (!active || !chats || !cursors) return;
+          const localCursors = readLocal();
+          const conversations = chats.flatMap(([customerId, chat]) => {
             const messages = messagesFrom(chat?.messages);
             const last = messages.at(-1);
             if (!last) return [];
-            const unread = messages.filter((message) => message.nguoiGuiId === customerId
-              && parseGuiLuc(message.guiLuc) > (readThrough.get(customerId) ?? 0)).length;
+            const remote = cursors[customerId] ?? '';
+            const local = localCursors[customerId] ?? '';
+            const readThrough = local > remote ? local : remote;
+            const unread = messages.filter((message) => message.nguoiGuiId === customerId && message.id > readThrough).length;
             return [{ customerId, customer: customers.get(customerId), last, unread }];
           });
-          callback(conversations.sort((a, b) => parseGuiLuc(b.last.guiLuc) - parseGuiLuc(a.last.guiLuc)));
+          callback(conversations, chats.length === 10 ? chats[0][0] : null);
         };
-        const unsubscribe = onValue(ref(database, 'chats'), (snapshot) => {
-          chats = snapshot.val() ?? {};
+        const constraints = before ? [orderByKey(), endBefore(before), limitToLast(10)] : [orderByKey(), limitToLast(10)];
+        const stopChats = onValue(query(ref(database, 'chats'), ...constraints), (snapshot) => {
+          chats = [];
+          snapshot.forEach((child) => { chats.push([child.key, child.val()]); });
           emit();
+          const ids = includeCustomers ? chats.map(([id]) => id).filter((id) => !customers.has(id) && !requested.has(id)) : [];
+          if (!ids.length) return;
+          ids.forEach((id) => requested.add(id));
+          http.get('/api/chat/customers', { params: { ids: ids.join(',') } }).then((rows) => {
+            rows.forEach((customer) => customers.set(customer.userId, customer));
+            emit();
+          }).catch((error) => { if (active) onError?.(error); });
         }, onError);
-        conversationUpdates.add(emit);
-        return () => { unsubscribe(); conversationUpdates.delete(emit); };
+        const stopLocal = subscribeLocal(emit);
+        const stopCursors = onValue(ref(database, cursorsPath), (snapshot) => {
+          cursors = snapshot.val() ?? {};
+          emit();
+        }, (error) => {
+          if (!denied(error)) { onError?.(error); return; }
+          cursors = {};
+          emit();
+        });
+        return () => { active = false; stopChats(); stopCursors(); stopLocal(); };
       },
       async sendMessage(customerId, content) {
         const text = content.trim();
@@ -66,10 +133,8 @@ export async function connectFirebaseChat(userId) {
         await set(push(messagesRef(customerId)), { senderId: userId, senderRole, content: text, sentAt: guiLucNow() });
       },
       markReadByStaff(customerId, messages) {
-        const sentAt = messages.reduce((latest, message) => Math.max(latest, parseGuiLuc(message.guiLuc) || 0), 0);
-        if (sentAt <= (readThrough.get(customerId) ?? 0)) return;
-        readThrough.set(customerId, sentAt);
-        conversationUpdates.forEach((emit) => emit());
+        const latest = messages.reduce((id, message) => message.nguoiGuiId === customerId && message.id > id ? message.id : id, '');
+        return latest ? advanceCursor(customerId, latest) : Promise.resolve();
       },
       close: () => deleteApp(app),
     };

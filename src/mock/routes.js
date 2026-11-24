@@ -86,7 +86,8 @@ export const routes = [
   ['PUT', '/api/staff/products/:id/status', ({ params, body }) => staff.setProductStatus(params.id, body.status, body.reason)],
   ['POST', '/api/staff/products/:id/variants', ({ params, body }) => staff.saveVariant(params.id, { ...body, variantId: null })],
   ['PUT', '/api/staff/variants/:id', ({ params, body }) => staff.saveVariant(null, { ...body, variantId: params.id })],
-  ['PUT', '/api/staff/stocks', ({ body }) => staff.setStock(body.variantId, body.colorId, body.stock)],
+  ['PUT', '/api/staff/stocks', ({ body }) => staff.setStock(body.variantId, body.colorId, body.stock, body.imageUrl)],
+  ['PUT', '/api/staff/stocks/:variantId/:colorId/image', ({ params, body }) => staff.updateStockImage(params.variantId, params.colorId, body.imageUrl)],
   ['GET', '/api/staff/colors', () => staff.listColors()],
   ['POST', '/api/staff/colors', ({ body }) => staff.createColor(body.colorId, body.name)],
 

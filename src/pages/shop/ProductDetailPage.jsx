@@ -17,7 +17,6 @@ export default function ProductDetailPage({ params, query }) {
   const [variantId, setVariantId] = useState(null);
   const [colorId, setColorId] = useState(null);
   const [qty, setQty] = useState(1);
-  const [img, setImg] = useState(0);
   const [busy, setBusy] = useState(false);
   const variantControls = useRef(null);
 
@@ -26,7 +25,7 @@ export default function ProductDetailPage({ params, query }) {
     const v = p.variants.find((x) => x.colors.some((c) => c.stock > 0)) || p.variants[0];
     setVariantId(v?.variantId);
     setColorId((v?.colors.find((c) => c.stock > 0) || v?.colors[0])?.colorId);
-    setQty(1); setImg(0);
+    setQty(1);
   }, [p]);
 
   useEffect(() => {
@@ -48,13 +47,11 @@ export default function ProductDetailPage({ params, query }) {
   const discount = Math.max(0, (salePrice ?? 0) - (finalPrice ?? 0));
   const pct = discount && salePrice ? Math.round((discount / salePrice) * 100) : 0;
   const productImages = p.images ?? p.imageUrls ?? [];
-  const variantImages = variantId && colorId ? productImages.filter((image) => image?.variantId === variantId && image?.colorId === colorId) : [];
-  const colorImages = colorId ? productImages.filter((image) => !image?.variantId && image?.colorId === colorId) : [];
-  const sharedImages = productImages.filter((image) => !image?.variantId && !image?.colorId);
-  const selectedImages = color?.imageUrl
-    ? [color.imageUrl, ...variantImages.filter((image) => (image.imageUrl ?? image.url) !== color.imageUrl)]
-    : variantImages.length ? variantImages : colorImages.length ? colorImages : sharedImages;
-  const gallery = { ...p, images: selectedImages,
+  const selectedImage = color?.imageUrl
+    || (variantId && colorId && productImages.find((image) => image?.variantId === variantId && image?.colorId === colorId))
+    || (colorId && productImages.find((image) => !image?.variantId && image?.colorId === colorId))
+    || productImages.find((image) => !image?.variantId && !image?.colorId);
+  const gallery = { ...p, images: selectedImage ? [selectedImage] : [],
     imageUrl: productImages.length ? undefined : p.imageUrl };
 
   async function addToCart(goCart) {
@@ -87,12 +84,7 @@ export default function ProductDetailPage({ params, query }) {
 
       <div className="pd-layout">
         <div className="retail-gallery">
-          <div className="pd-gallery-main"><ProductImage product={gallery} color={colorId} index={img} priority /></div>
-          <div className="pd-thumbs">
-            {Array.from({ length: gallery.images.length || 1 }).map((_, i) => (
-              <button type="button" aria-label={`Ảnh sản phẩm ${i + 1}`} aria-pressed={img === i} key={i} className={`thumb ${img === i ? 'active' : ''}`} onClick={() => setImg(i)}><ProductImage product={gallery} color={colorId} index={i} /></button>
-            ))}
-          </div>
+          <div className="pd-gallery-main"><ProductImage product={gallery} color={colorId} priority /></div>
         </div>
 
         <section className="retail-buy-panel" aria-label="Thông tin mua hàng">
@@ -103,10 +95,10 @@ export default function ProductDetailPage({ params, query }) {
           </div>
 
           <div className="pd-price">
-            <span className={`now ${discount ? '' : 'normal'}`}>{money(finalPrice)}</span>
-            {discount > 0 && <><span className="price-old" style={{ fontSize: 16 }}>{money(salePrice)}</span><span className="discount-tag">-{pct}%</span></>}
+            <span className={`now ${discount ? '' : 'normal'}`}>{finalPrice == null ? 'Chưa có giá' : money(finalPrice)}</span>
+            {discount > 0 && <><del className="price-old">{money(salePrice)}</del><span className="discount-tag">−{pct}%</span></>}
           </div>
-          {p.discount > 0 && <p className="detail-saving">Tiết kiệm {money(p.discount)}</p>}
+          {discount > 0 && <p className="detail-saving">Tiết kiệm {money(discount)}</p>}
           {p.bestPromotion && (
             <div className="alert alert-warning mb-16"><Icon name="tag" size={18} />
               <div><b>{p.bestPromotion.name}</b> – {discountText(p.bestPromotion)}. Áp dụng đến {fmtDate(p.bestPromotion.endDate)}.</div>
@@ -114,32 +106,43 @@ export default function ProductDetailPage({ params, query }) {
           )}
 
           <div className="pd-option">
-            <span ref={variantControls} tabIndex={-1} className="label">Kích thước: <span className="muted" style={{ fontWeight: 400 }}>{variant?.size}</span></span>
-            <div className="chips">
-              {p.variants.map((v) => {
-                const has = v.colors.some((c) => c.stock > 0);
-                return <button type="button" aria-pressed={v.variantId === variantId} key={v.variantId} className={`chip ${v.variantId === variantId ? 'active' : ''}`} disabled={!has}
-                  onClick={() => {
-                    const nextColor = v.colors.find((c) => c.colorId === colorId)
-                      || v.colors.find((c) => c.stock > 0) || v.colors[0];
-                    setVariantId(v.variantId); setColorId(nextColor?.colorId); setQty(1); setImg(0);
-                  }}>{v.size}</button>;
-              })}
-            </div>
-          </div>
-
-          <div className="pd-option">
             <span className="label">Màu sắc: <span className="muted" style={{ fontWeight: 400 }}>{color?.name}</span></span>
-            <div className="row wrap" style={{ gap: 10 }}>
-              {variant?.colors.map((c) => (
-                <button type="button" aria-label={c.stock > 0 ? c.name : `${c.name} · Hết hàng`} aria-pressed={c.colorId === colorId} key={c.colorId} title={`${c.name} – còn ${c.stock}`} className={`swatch ${c.colorId === colorId ? 'active' : ''}`}
-                  style={{ background: c.colorId }} onClick={() => { setColorId(c.colorId); setQty(1); setImg(0); }} />
-              ))}
+            <div className="row wrap detail-color-choices">
+              {variant?.colors.map((c) => {
+                const matchingImage = productImages.find((image) => image?.variantId === variantId && image?.colorId === c.colorId);
+                const imageUrl = c.imageUrl || matchingImage?.imageUrl || matchingImage?.url;
+                return (
+                  <button type="button" aria-label={c.stock > 0 ? c.name : `${c.name} · Hết hàng`}
+                    aria-pressed={c.colorId === colorId} key={c.colorId} title={`${c.name} – còn ${c.stock}`}
+                    className="detail-color-choice" onClick={() => { setColorId(c.colorId); setQty(1); }}>
+                    <span className="detail-color-image" aria-hidden="true">
+                      {imageUrl ? <ProductImage product={{ imageUrl, categoryName: p.categoryName }} color={c.colorId} transparentArt />
+                        : <span className="swatch sm" style={{ backgroundColor: c.colorId }} />}
+                    </span>
+                    <span>{c.name}</span>
+                  </button>
+                );
+              })}
             </div>
             <div className="small mt-8">
               {stock > 0
                 ? <span style={{ color: stock <= 5 ? 'var(--warning)' : 'var(--success)' }}>● {stock <= 5 ? `Chỉ còn ${stock} sản phẩm` : `Còn hàng (${stock})`}</span>
                 : <span style={{ color: 'var(--danger)' }}>● Hết hàng</span>}
+            </div>
+          </div>
+
+          <div className="pd-option">
+            <span ref={variantControls} tabIndex={-1} className="label">Kích thước: <span className="muted" style={{ fontWeight: 400 }}>{variant?.size}</span></span>
+            <div className="chips detail-size-choices">
+              {p.variants.map((v) => {
+                const has = v.colors.some((c) => c.stock > 0);
+                return <button type="button" aria-pressed={v.variantId === variantId} key={v.variantId} className="chip detail-size-choice" disabled={!has}
+                  onClick={() => {
+                    const nextColor = v.colors.find((c) => c.colorId === colorId)
+                      || v.colors.find((c) => c.stock > 0) || v.colors[0];
+                    setVariantId(v.variantId); setColorId(nextColor?.colorId); setQty(1);
+                  }}>{v.size}</button>;
+              })}
             </div>
           </div>
 

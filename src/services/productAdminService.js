@@ -21,21 +21,24 @@ export const setProductStatus = (id, status, reason) => USE_MOCK || status
   ? http.put(`/api/staff/products/${id}/status`, { status, reason })
   : http.delete(`/api/staff/products/${id}`, { params: { reason } });
 export const saveVariant = (productId, { variantId, size, ...specs }) => {
-  const body = { size: size.trim(), ...Object.fromEntries(['weight', 'capacity', 'length', 'width', 'height']
+  const body = { size: size.trim(), originalPrice: Number(specs.originalPrice), ...Object.fromEntries(['weight', 'capacity', 'length', 'width', 'height']
     .map((key) => [key, specs[key] === '' || specs[key] == null ? null : Number(specs[key])])) };
   return variantId ? http.put(`/api/staff/variants/${variantId}`, body) : http.post(`/api/staff/products/${productId}/variants`, body);
 };
-export function setStock(variantId, colorId, stock, currentStock) {
+export function setStock(variantId, colorId, stock, currentStock, imageUrl) {
   if (stock === '' || !Number.isInteger(Number(stock)) || Number(stock) < 0 || Number(stock) > 2147483647) {
     throw new Error('Tồn kho phải là số nguyên từ 0 đến 2.147.483.647.');
   }
-  if (USE_MOCK) return http.put('/api/staff/stocks', { variantId, colorId, stock });
+  if (USE_MOCK) return http.put('/api/staff/stocks', { variantId, colorId, stock, imageUrl });
   const path = `/api/staff/stocks/${encodeURIComponent(variantId)}/${encodeURIComponent(colorId)}`;
   return currentStock == null
-    ? http.post(path, null, { params: { quantity: Number(stock) } })
+    ? http.post(path, null, { params: { quantity: Number(stock), imageUrl } })
     : http.post(path + '/adjustment', null, { params: { delta: Number(stock) - currentStock } });
 }
 export const listColors = () => http.get('/api/staff/colors');
+export const updateStockImage = (variantId, colorId, imageUrl) => http.put(
+  `/api/staff/stocks/${encodeURIComponent(variantId)}/${encodeURIComponent(colorId)}/image`, { imageUrl },
+);
 export const createColor = (colorId, name) => http.post('/api/staff/colors', { colorId, name });
 
 const draftPath = (id) => `/api/staff/products/${encodeURIComponent(id)}`;
@@ -62,6 +65,7 @@ export async function uploadProductImage(id, file, displayOrder) {
   for (const [key, value] of Object.entries({
     file, api_key: upload.apiKey, timestamp: upload.timestamp, public_id: upload.publicId, signature: upload.signature,
   })) form.append(key, value);
+  if (upload.assetFolder) form.append('asset_folder', upload.assetFolder);
   const response = await fetch(`https://api.cloudinary.com/v1_1/${encodeURIComponent(upload.cloudName)}/image/upload`, {
     method: 'POST', body: form, signal: AbortSignal.timeout(60000),
   });

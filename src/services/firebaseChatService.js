@@ -34,6 +34,7 @@ export async function connectFirebaseChat(userId) {
     const customers = new Map((session.customers ?? []).map((customer) => [customer.userId, customer]));
     const messagesRef = (customerId) => ref(database, `chats/${customerId}/messages`);
     const cursorsPath = `chatReadCursors/${userId}`;
+    const staffCursorsPath = 'chatStaffReadCursors';
     const cursorRef = (customerId) => ref(database, `${cursorsPath}/${customerId}`);
     const localKey = `laven-firebase-read:${session.firebaseConfig.databaseURL}:${userId}`;
     const localEvent = 'laven-firebase-read-updated';
@@ -90,14 +91,11 @@ export async function connectFirebaseChat(userId) {
         const requested = new Set();
         const emit = () => {
           if (!active || !chats || !cursors) return;
-          const localCursors = readLocal();
           const conversations = chats.flatMap(([customerId, chat]) => {
             const messages = messagesFrom(chat?.messages);
             const last = messages.at(-1);
             if (!last) return [];
-            const remote = cursors[customerId] ?? '';
-            const local = localCursors[customerId] ?? '';
-            const readThrough = local > remote ? local : remote;
+            const readThrough = cursors[customerId] ?? '';
             const unread = messages.filter((message) => message.nguoiGuiId === customerId && message.id > readThrough).length;
             return [{ customerId, customer: customers.get(customerId), last, unread }];
           });
@@ -116,16 +114,11 @@ export async function connectFirebaseChat(userId) {
             emit();
           }).catch((error) => { if (active) onError?.(error); });
         }, onError);
-        const stopLocal = subscribeLocal(emit);
-        const stopCursors = onValue(ref(database, cursorsPath), (snapshot) => {
+        const stopCursors = onValue(ref(database, staffCursorsPath), (snapshot) => {
           cursors = snapshot.val() ?? {};
           emit();
-        }, (error) => {
-          if (!denied(error)) { onError?.(error); return; }
-          cursors = {};
-          emit();
-        });
-        return () => { active = false; stopChats(); stopCursors(); stopLocal(); };
+        }, onError);
+        return () => { active = false; stopChats(); stopCursors(); };
       },
       async sendMessage(customerId, content) {
         const text = content.trim();
@@ -134,7 +127,8 @@ export async function connectFirebaseChat(userId) {
       },
       markReadByStaff(customerId, messages) {
         const latest = messages.reduce((id, message) => message.nguoiGuiId === customerId && message.id > id ? message.id : id, '');
-        return latest ? advanceCursor(customerId, latest) : Promise.resolve();
+        return latest ? runTransaction(ref(database, `${staffCursorsPath}/${customerId}`),
+          (current) => !current || latest > current ? latest : undefined) : Promise.resolve();
       },
       close: () => deleteApp(app),
     };

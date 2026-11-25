@@ -17,7 +17,6 @@ const MENU = [
   { to: '/admin/customers', icon: 'users', label: 'Khách hàng' },
   { grp: 'Sản phẩm' },
   { to: '/admin/products', icon: 'box', label: 'Sản phẩm' },
-  { to: '/admin/inventory', icon: 'layers', label: 'Biến thể & tồn kho' },
   { to: '/admin/categories', icon: 'grid', label: 'Loại sản phẩm' },
   { to: '/admin/ship-costs', icon: 'truck', label: 'Phí vận chuyển' },
   { to: '/admin/promotions', icon: 'tag', label: 'Khuyến mãi' },
@@ -40,9 +39,10 @@ export default function AdminLayout({ title, actions, children, chatUnread }) {
     }, () => setSidebarUnread(0), { includeCustomers: false });
   }, [client]);
   const unread = chatUnread ?? sidebarUnread;
-  const active = (m) => (m.exact ? path === m.to : path === m.to || path.startsWith(m.to + '/'));
+  const menuPath = path === '/admin/inventory' ? '/admin/products' : path;
+  const active = (m) => (m.exact ? menuPath === m.to : menuPath === m.to || menuPath.startsWith(m.to + '/'));
   return (
-    <div className="admin laven-admin">
+    <div className={`admin laven-admin${path === '/admin/chat' ? ' admin-chat-layout' : ''}`}>
       <button className="admin-nav-toggle btn btn-primary" aria-controls="admin-navigation" aria-expanded={navigationOpen} onClick={() => setNavigationOpen(!navigationOpen)}>
         <Icon name="grid" size={18} /> Menu quản trị
       </button>
@@ -60,7 +60,16 @@ export default function AdminLayout({ title, actions, children, chatUnread }) {
         <MockRibbon />
       </aside>
       <div className="admin-main">
-        <div className="admin-top">
+        <div className={`admin-top${path === '/admin' ? ' admin-top-dashboard' : ''}`}>
+          {path === '/admin' && <span className="admin-welcome">chào bạn đến với LAVEN!</span>}
+          <div className="admin-top-account">
+          {path === '/admin' && (
+            <Link to="/admin/chat" className="btn btn-ghost btn-icon admin-alert-bell"
+              aria-label={`Mở tin nhắn, ${unread} tin chưa đọc`} title="Tin nhắn khách hàng">
+              <Icon name="bell" size={20} />
+              {unread > 0 && <span className="admin-alert-count" aria-hidden="true">{unread > 99 ? '99+' : unread}</span>}
+            </Link>
+          )}
           <Link to="/account/profile" className="row admin-identity" style={{ gap: 10 }}>
             <span className="avatar">{initials(user?.fullName)}</span>
             <span className="stack-sm" style={{ gap: 0 }}>
@@ -71,6 +80,7 @@ export default function AdminLayout({ title, actions, children, chatUnread }) {
           <button className="btn btn-ghost btn-icon" aria-label="Đăng xuất" title="Đăng xuất" onClick={async () => { await logout(); toast.info('Đã đăng xuất'); navigate('/login'); }}>
             <Icon name="logout" size={18} />
           </button>
+          </div>
         </div>
         <main className="admin-content">
           <header className="admin-page-heading"><h1>{title}</h1>{actions && <div className="admin-page-actions">{actions}</div>}</header>

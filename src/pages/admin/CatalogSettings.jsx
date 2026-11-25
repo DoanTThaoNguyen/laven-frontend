@@ -35,15 +35,15 @@ export function CategoriesPage() {
       <div className="card">
         {loading ? <Spinner /> : (
           <table className="table">
-            <thead><tr><th>Tên loại</th><th>Mô tả</th><th className="right">Chi phí đóng gói</th><th>Trạng thái</th><th /></tr></thead>
+            <thead><tr><th>Tên loại</th><th>Mô tả</th><th className="right">Chi phí đóng gói</th><th>Trạng thái</th></tr></thead>
             <tbody>
               {data.map((c) => (
-                <tr key={c.categoryId}>
-                  <td className="bold">{c.categoryName}</td>
+                <tr key={c.categoryId} className="clickable" onClick={() => setModal({ c })}>
+                  <td><button type="button" className="category-row-name" aria-label={`Sửa loại sản phẩm ${c.categoryName}`}
+                    onClick={(event) => { event.stopPropagation(); setModal({ c }); }}>{c.categoryName}</button></td>
                   <td className="small muted">{c.description}</td>
                   <td className="right">{money(c.packagingCost)}</td>
                   <td>{c.status ? <Badge tone="success">Đang kinh doanh</Badge> : <Badge tone="neutral">Ngừng kinh doanh</Badge>}</td>
-                  <td className="right"><button className="btn btn-ghost btn-sm" onClick={() => setModal({ c })}><Icon name="edit" size={16} /> Sửa</button></td>
                 </tr>
               ))}
             </tbody>
@@ -68,21 +68,26 @@ export function ShipCostsPage() {
         <div className="toolbar"><input className="input" placeholder="Tìm tỉnh/thành…" value={kw} onChange={(e) => setKw(e.target.value)} /><span className="muted small" style={{ marginLeft: 'auto' }}>{data?.length ?? 0} tỉnh/thành</span></div>
         {loading ? <Spinner /> : (
           <table className="table">
-            <thead><tr><th>Tỉnh/Thành phố</th><th className="right">Phí hiện tại</th><th style={{ width: 280 }}>Cập nhật</th></tr></thead>
+            <thead><tr><th>Tỉnh/Thành phố</th><th>Phí vận chuyển (đồng)</th></tr></thead>
             <tbody>
-              {list.map((s) => (
+              {list.map((s) => {
+                const draft = edits[s.shipCostId];
+                const fee = Number(draft);
+                const canSave = draft?.trim() && Number.isInteger(fee) && fee >= 0 && fee <= 2147483647 && fee !== s.priceShip;
+                return (
                 <tr key={s.shipCostId}>
                   <td className="bold">{s.city}</td>
-                  <td className="right">{money(s.priceShip)}</td>
                   <td>
-                    <div className="row">
-                      <input className="input input-sm" type="number" step={1000} style={{ width: 120 }} value={edits[s.shipCostId] ?? s.priceShip} onChange={(e) => setEdits({ ...edits, [s.shipCostId]: e.target.value })} />
-                      <button className="btn btn-primary btn-sm" disabled={edits[s.shipCostId] === undefined || Number(edits[s.shipCostId]) === s.priceShip}
-                        onClick={async () => { try { await updateShipCost(s.shipCostId, edits[s.shipCostId]); toast.success(`Đã cập nhật phí ${s.city}`); setEdits({ ...edits, [s.shipCostId]: undefined }); reload(); } catch (e) { toast.error(e.message); } }}>Lưu</button>
+                    <div className="inventory-row-stock">
+                      <input className="input input-sm" type="number" min={0} max={2147483647} step={1} aria-label={`Phí vận chuyển ${s.city}`}
+                        value={draft ?? s.priceShip} onChange={(e) => setEdits((values) => ({ ...values, [s.shipCostId]: e.target.value }))} />
+                      <button type="button" className="btn btn-primary btn-sm inventory-row-button" disabled={!canSave}
+                        onClick={async () => { try { await updateShipCost(s.shipCostId, fee); toast.success(`Đã cập nhật phí ${s.city}`); setEdits((values) => ({ ...values, [s.shipCostId]: undefined })); reload(); } catch (e) { toast.error(e.message); } }}>Lưu</button>
                     </div>
                   </td>
                 </tr>
-              ))}
+                );
+              })}
             </tbody>
           </table>
         )}

@@ -65,7 +65,6 @@ const AdminReturnsPage = page('admin/ReturnsAdmin.jsx', 'AdminReturnsPage');
 const AdminReturnDetailPage = page('admin/ReturnsAdmin.jsx', 'AdminReturnDetailPage');
 const AdminProductsPage = page('admin/ProductsAdmin.jsx', 'AdminProductsPage');
 const AdminProductFormPage = page('admin/ProductsAdmin.jsx', 'AdminProductFormPage');
-const InventoryPage = page('admin/InventoryPage.jsx');
 const CategoriesPage = page('admin/CatalogSettings.jsx', 'CategoriesPage');
 const ShipCostsPage = page('admin/CatalogSettings.jsx', 'ShipCostsPage');
 const PromotionsAdminPage = page('admin/PromotionsAdmin.jsx');
@@ -106,7 +105,7 @@ const ROUTES = [
   { path: '/admin/products', page: AdminProductsPage, roles: STAFF, admin: true },
   { path: '/admin/products/new', page: AdminProductFormPage, roles: STAFF, admin: true },
   { path: '/admin/products/:id', page: AdminProductFormPage, roles: STAFF, admin: true },
-  { path: '/admin/inventory', page: InventoryPage, roles: STAFF, admin: true },
+  { path: '/admin/inventory', page: AdminProductsPage, roles: STAFF, admin: true },
   { path: '/admin/categories', page: CategoriesPage, roles: STAFF, admin: true },
   { path: '/admin/ship-costs', page: ShipCostsPage, roles: STAFF, admin: true },
   { path: '/admin/promotions', page: PromotionsAdminPage, roles: STAFF, admin: true },

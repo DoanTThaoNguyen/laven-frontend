@@ -12,13 +12,25 @@ export function useLocation() {
   const [loc, setLoc] = useState(readHash);
   useEffect(() => {
     const onChange = () => { setLoc(readHash()); window.scrollTo(0, 0); };
+    const onLocalChange = () => setLoc(readHash());
     window.addEventListener('hashchange', onChange);
-    return () => window.removeEventListener('hashchange', onChange);
+    window.addEventListener('laven:locationchange', onLocalChange);
+    return () => {
+      window.removeEventListener('hashchange', onChange);
+      window.removeEventListener('laven:locationchange', onLocalChange);
+    };
   }, []);
   return loc;
 }
 
-export function navigate(to) {
+export function navigate(to, { preserveScroll = false } = {}) {
+  if (preserveScroll) {
+    const hash = `#${to}`;
+    if (window.location.hash === hash) return;
+    window.history.pushState(null, '', hash);
+    window.dispatchEvent(new Event('laven:locationchange'));
+    return;
+  }
   window.location.hash = to;
 }
 

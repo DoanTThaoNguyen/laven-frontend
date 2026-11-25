@@ -68,33 +68,35 @@ export default function ChatConsolePage() {
       {USE_MOCK && <div className="alert alert-info mb-16 small"><Icon name="info" size={16} /> Chế độ mẫu: tin nhắn lưu trên trình duyệt.</div>}
       <ErrorBox error={error || conversationError} />
       <div className="card chat-console">
-        <div className="chat-list" onScroll={(event) => {
-          const list = event.currentTarget;
-          if (list.scrollHeight - list.scrollTop - list.clientHeight <= 48) loadMore();
-        }}>
-          {client && cursors.map((cursor) => <ConversationPage key={cursor ?? 'initial'} client={client} cursor={cursor} onPage={onPage} onError={setConversationError} />)}
+        <section className="chat-conversations" aria-label="Hội thoại">
           <div className="card-header"><b>Hội thoại</b><span className="muted small">{convs?.length ?? '—'}</span></div>
-          {!convs && !error && !conversationError && <div className="empty small" role="status">Đang kết nối chat…</div>}
-          {convs?.length === 0 && <div className="empty small">Chưa có khách nào nhắn tin.</div>}
-          {convs?.map((c) => (
-            <button type="button" key={c.customerId} className={`chat-list-item ${c.customerId === selectedId ? 'active' : ''}`} aria-pressed={c.customerId === selectedId} onClick={() => setActive(c.customerId)}>
-              <span className="avatar accent">{initials(c.customer?.fullName || '?')}</span>
-              <div className="flex-1" style={{ minWidth: 0 }}>
-                <div className="row-between"><b className="small">{c.customer?.fullName?.trim() || 'Chưa có tên trong hồ sơ'}</b><span className="xs muted">{c.last.guiLuc.slice(11, 16)}</span></div>
-                <div className="xs muted" style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{c.last.nguoiGuiId === user.userId ? 'Bạn: ' : ''}{c.last.noiDung}</div>
-              </div>
-              {c.unread > 0 && c.customerId !== selectedId && <span className="unread">{c.unread}</span>}
-            </button>
-          ))}
-          {loadingMore && !conversationError && <div className="center small muted" role="status">Đang tải thêm hội thoại…</div>}
-          {next && !cursors.includes(next) && <div className="center"><button type="button" className="btn btn-ghost btn-sm" onClick={loadMore}>Xem thêm hội thoại</button></div>}
-        </div>
-        <div style={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
+          <div className="chat-list" onScroll={(event) => {
+            const list = event.currentTarget;
+            if (list.scrollHeight - list.scrollTop - list.clientHeight <= 48) loadMore();
+          }}>
+            {client && cursors.map((cursor) => <ConversationPage key={cursor ?? 'initial'} client={client} cursor={cursor} onPage={onPage} onError={setConversationError} />)}
+            {!convs && !error && !conversationError && <div className="empty small" role="status">Đang kết nối chat…</div>}
+            {convs?.length === 0 && <div className="empty small">Chưa có khách nào nhắn tin.</div>}
+            {convs?.map((c) => (
+              <button type="button" key={c.customerId} className={`chat-list-item ${c.customerId === selectedId ? 'active' : ''}`} aria-pressed={c.customerId === selectedId} onClick={() => setActive(c.customerId)}>
+                <span className="avatar accent">{initials(c.customer?.fullName || '?')}</span>
+                <div className="flex-1" style={{ minWidth: 0 }}>
+                  <div className="row-between"><b className="small">{c.customer?.fullName?.trim() || 'Chưa có tên trong hồ sơ'}</b><span className="xs muted">{c.last.guiLuc.slice(11, 16)}</span></div>
+                  <div className="xs muted" style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{c.last.nguoiGuiId === user.userId ? 'Bạn: ' : ''}{c.last.noiDung}</div>
+                </div>
+                {c.unread > 0 && c.customerId !== selectedId && <span className="unread">{c.unread}</span>}
+              </button>
+            ))}
+            {loadingMore && !conversationError && <div className="center small muted" role="status">Đang tải thêm hội thoại…</div>}
+            {next && !cursors.includes(next) && <div className="center"><button type="button" className="btn btn-ghost btn-sm" onClick={loadMore}>Xem thêm hội thoại</button></div>}
+          </div>
+        </section>
+        <div className="chat-thread">
           {!cur ? <div className="flex-1" style={{ display: 'grid', placeItems: 'center' }}><Empty icon="chat" title="Chọn một hội thoại" /></div> : (
             <>
               <div className="card-header">
                 <div className="row"><span className="avatar accent">{initials(customerName || '?')}</span><b>{customerName || 'Chưa có tên trong hồ sơ'}</b></div>
-                <Link to={`/admin/customers/${cur.customerId}`} className="btn btn-outline btn-sm">Xem hồ sơ & đơn hàng</Link>
+                <Link to={`/admin/customers/${cur.customerId}`} className="btn btn-outline btn-sm">Xem hồ sơ</Link>
               </div>
               {currentThread?.error ? <ErrorBox error={currentThread.error} /> : !currentThread?.messages
                 ? <div className="chat-body muted" role="status">Đang tải tin nhắn…</div> : (

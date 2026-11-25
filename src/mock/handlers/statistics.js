@@ -85,8 +85,12 @@ export async function getDashboard() {
   const month = today.slice(0, 7);
   const active = db.orders.filter((o) => o.orderStatus !== 'CANCELLED');
   const customers = db.users ? db.users.filter((u) => u.role === 'CUSTOMER') : [];
-  const todayCustomers = customers.filter((u) => day(u.createdAt) === today);
+  const todayCustomers = customers.filter((u) => u.createdAt ? day(u.createdAt) === today
+    : u.userId.startsWith(`USR${today.replaceAll('-', '')}`));
   const todayOrders = active.filter((o) => day(o.createdAt) === today);
+  const yesterday = ymd(addDays(new Date(`${today}T00:00:00`), -1));
+  const todayAmount = sum(todayOrders, (order) => order.totalAmount);
+  const yesterdayAmount = sum(active.filter((order) => day(order.createdAt) === yesterday), (order) => order.totalAmount);
   const finalizedMonth = db.orders.filter((o) => day(o.finalizedAt).startsWith(month));
 
   const now = new Date();
@@ -103,7 +107,10 @@ export async function getDashboard() {
 
   const lowStock = db.colorStocks
     .map((s) => ({ s, v: byId.variant(s.variantId) }))
-    .filter(({ s, v }) => s.stock <= 5 && v && byId.product(v.productId)?.status)
+    .filter(({ s, v }) => {
+      const product = v && byId.product(v.productId);
+      return s.stock <= 5 && product?.status && byId.category(product.categoryId)?.status;
+    })
     .sort((a, b) => a.s.stock - b.s.stock);
 
   return {
@@ -115,7 +122,7 @@ export async function getDashboard() {
       returnRequested: db.returnRecords.filter((r) => r.status === 'REQUESTED').length,
       returnInTransit: db.returnRecords.filter((r) => r.status === 'IN_TRANSIT').length,
     },
-    today: { orders: todayOrders.length, amount: sum(todayOrders, (o) => o.totalAmount), customers: todayCustomers.length },
+    today: { orders: todayOrders.length, amount: todayAmount, customers: todayCustomers.length, revenueDelta: todayAmount - yesterdayAmount },
     month: { revenue: sum(finalizedMonth, (o) => o.totalAmount - refundDone(o)), orders: finalizedMonth.length },
     provisional: sum(db.orders.filter((o) => o.orderStatus === 'COMPLETED' && !o.finalizedAt), (o) => o.totalAmount),
     revenue,
@@ -123,6 +130,7 @@ export async function getDashboard() {
     totalOrders: db.orders.length,
     totalCustomers: customers.length,
     lowStockCount: lowStock.length,
+    outOfStockCount: lowStock.filter(({ s }) => s.stock === 0).length,
     lowStock: lowStock.slice(0, 6).map(({ s, v }) => ({
       variantId: s.variantId, colorId: s.colorId, stock: s.stock, size: v.size,
       colorName: byId.color(s.colorId)?.name, product: lightProduct(v.productId, s.colorId),

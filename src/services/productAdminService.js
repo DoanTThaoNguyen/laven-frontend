@@ -6,7 +6,7 @@ import http, { USE_MOCK } from '../api/http.js';
 export async function listProductsAdmin({ category, status, ...filters } = {}) {
   const products = await http.get('/api/staff/products', {
     params: USE_MOCK ? { ...filters, category, status: status === 'draft' ? 'off' : status }
-      : { ...filters, categoryId: category, status: status ? status === 'on' : undefined },
+      : { ...filters, categoryId: category, status: status ? ['on', 'low-stock'].includes(status) : undefined, lowStock: status === 'low-stock' || undefined },
   });
   if (status === 'draft') return products.filter((p) => p.expectedImageCount != null);
   if (status === 'off') return products.filter((p) => p.expectedImageCount == null);

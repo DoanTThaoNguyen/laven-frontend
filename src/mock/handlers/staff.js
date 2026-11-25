@@ -235,6 +235,8 @@ export async function listProductsAdmin(f = {}) {
   if (f.category) list = list.filter((p) => p.categoryId === f.category);
   if (f.status === 'on') list = list.filter((p) => p.status);
   if (f.status === 'off') list = list.filter((p) => !p.status);
+  if (f.status === 'low-stock') list = list.filter((p) => p.status && p.category?.status
+    && p.variants.some((variant) => variant.colors.some((color) => color.stock <= 5)));
   return list.sort((a, b) => b.productId.localeCompare(a.productId));
 }
 export async function getProductAdmin(id) {

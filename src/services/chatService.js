@@ -6,7 +6,8 @@ export async function connectChat(user) {
     const { connectFirebaseChat } = await import('./firebaseChatService.js');
     return connectFirebaseChat(user.userId);
   }
-  const cursorKey = (customerId) => `laven-chat-cursor:${user.userId}:${customerId}`;
+  const reader = ['STAFF', 'ADMIN'].includes(user.role) ? 'support-team' : user.userId;
+  const cursorKey = (customerId) => `laven-chat-cursor:${reader}:${customerId}`;
   const readCursor = (customerId) => localStorage.getItem(cursorKey(customerId)) ?? '';
   async function advanceReadCursor(customerId, messageId) {
     if (messageId <= readCursor(customerId)) return;

@@ -1,5 +1,12 @@
 {
   "rules": {
+    "chatStaffReadCursors": {
+      ".read": "auth != null && (auth.token.role === 'STAFF' || auth.token.role === 'ADMIN')",
+      "$customerId": {
+        ".write": "auth != null && (auth.token.role === 'STAFF' || auth.token.role === 'ADMIN') && newData.exists()",
+        ".validate": "newData.isString() && newData.val().length <= 120 && (!data.exists() || newData.val() >= data.val()) && (root.child('chats').child($customerId).child('messages').child(newData.val()).child('senderId').val() === $customerId || root.child('chats').child($customerId).child('messages').child(newData.val()).child('nguoiGuiId').val() === $customerId)"
+      }
+    },
     "chatReadCursors": {
       "$readerId": {
         ".read": "auth != null && auth.uid === $readerId && (auth.token.role === 'CUSTOMER' || auth.token.role === 'STAFF' || auth.token.role === 'ADMIN')",

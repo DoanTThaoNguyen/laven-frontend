@@ -7,7 +7,9 @@ export const register = (body) => http.post('/api/auth/register', body);
 export const verifyEmail = (token) => http.get('/api/auth/verify', { params: { token } });
 export const forgotPassword = (email) => http.post('/api/auth/forgot-password', { email });
 export const resetPassword = (body) => http.post('/api/auth/reset-password', body);  // { token, newPassword }
-export const changePassword = (body) => http.post('/api/auth/change-password', body); // { oldPassword, newPassword }
+export const changePassword = (body) => http.post('/api/auth/change-password', body); // { currentPassword, newPassword }
+/** Lấy access token mới; api/http.js tự gọi khi gặp 401 nên trang không cần gọi trực tiếp */
+export const refresh = (refreshToken) => http.post('/api/auth/refresh', { refreshToken });
 
 export const getMe = () => http.get('/api/users/me');
 export const updateMe = (body) => http.put('/api/users/me', body);

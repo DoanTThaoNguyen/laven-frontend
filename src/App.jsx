@@ -41,6 +41,7 @@ const CartPage = page('shop/CartPage.jsx');
 const CheckoutPage = page('shop/CheckoutPage.jsx');
 const PaymentPage = page('shop/PaymentPage.jsx');
 const PolicyPage = page('shop/PolicyPage.jsx');
+const AiSearchPage = page('shop/AiSearchPage.jsx'); // [TV2] Spring AI
 const NotFoundPage = PAGE_FILES['./pages/shop/NotFoundPage.jsx']?.default
   || (({ forbidden }) => <div className="container page"><div className="card"><div className="empty"><h2>{forbidden ? 'Không có quyền truy cập' : 'Không tìm thấy trang'}</h2></div></div></div>);
 
@@ -84,6 +85,7 @@ const ROUTES = [
   { path: '/checkout', page: CheckoutPage, roles: ['CUSTOMER'] },
   { path: '/payment/:orderId', page: PaymentPage, roles: ['CUSTOMER'] },
   { path: '/policy', page: PolicyPage },
+  { path: '/ai-search', page: AiSearchPage }, // [TV2] tìm kiếm ngữ nghĩa
   { path: '/login', page: LoginPage },
   { path: '/register', page: RegisterPage },
   { path: '/forgot-password', page: ForgotPasswordPage },

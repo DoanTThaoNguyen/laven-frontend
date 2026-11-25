@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, navigate } from '../../router.jsx';
 import { Icon } from '../../components/Icon.jsx';
 import ProductCard from '../../components/ProductCard.jsx';
+import SimilarProducts from '../../components/SimilarProducts.jsx';
 import { useAsync, Spinner, ErrorBox, QtyInput, ProductImage } from '../../components/ui.jsx';
 import { getProduct, getProducts } from '../../services/productService.js';
 import { useCart, useToast, useAuth } from '../../store/hooks.js';
@@ -199,6 +200,7 @@ export default function ProductDetailPage({ params, query }) {
         </div>
       </div>
 
+      <SimilarProducts productId={p.productId} />
       {related.data?.length > 1 && (
         <section className="section">
           <div className="section-head"><h2 className="section-title mb-0" style={{ fontSize: 24 }}>Sản phẩm cùng loại</h2></div>

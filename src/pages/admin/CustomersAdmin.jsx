@@ -3,65 +3,49 @@ import { useState } from 'react';
 import { Link, navigate, buildQuery } from '../../router.jsx';
 import AdminLayout from '../../layouts/AdminLayout.jsx';
 import { Icon } from '../../components/Icon.jsx';
-import { useAsync, Spinner, Empty, ErrorBox, Badge, usePaged, Pager, ReasonModal, ConfirmModal } from '../../components/ui.jsx';
+import { useAsync, Spinner, Empty, Badge, usePaged, Pager, ReasonModal, ConfirmModal } from '../../components/ui.jsx';
 import { listCustomers, getCustomer, lockUser, unlockUser } from '../../services/customerAdminService.js';
 import { useToast } from '../../store/hooks.js';
 import { fmtDate, initials } from '../../utils/format.js';
 
-const CUSTOMER_REFRESH_MS = 15_000;
-
 export const StatusOf = ({ u }) => (!u.status ? <Badge tone="danger">Đã khóa</Badge> : u.pendingLock ? <Badge tone="warning">Chờ khóa</Badge> : <Badge tone="success">Hoạt động</Badge>);
 
-function normalizeSearch(value = '') {
-  return value.toLocaleLowerCase('vi').normalize('NFD').replace(/\p{M}/gu, '').replace(/đ/g, 'd').trim();
-}
-
 export function CustomersPage({ query }) {
-  const [keyword, setKeyword] = useState(query.keyword || '');
-  const { data: customers, loading, error, reload } = useAsync(listCustomers, [], CUSTOMER_REFRESH_MS);
-  const term = normalizeSearch(keyword);
-  const digits = /^[\d\s()+.-]+$/.test(term) ? term.replace(/\D/g, '') : '';
-  const status = query.status;
-  const data = (customers ?? []).filter((u) => {
-    const statusMatches = status === 'active' ? u.status && !u.pendingLock
-      : status === 'pending' ? u.status && u.pendingLock
-        : status === 'locked' ? !u.status : true;
-    return statusMatches && (!term
-      || [u.fullName, u.email, u.phone].some((value) => normalizeSearch(value ?? '').includes(term))
-      || (digits && (u.phone ?? '').replace(/\D/g, '').includes(digits)));
-  });
-  const paged = usePaged(data, 12, `${term}:${status ?? ''}`);
+  const f = query;
+  const set = (p) => navigate('/admin/customers' + buildQuery({ ...f, ...p }));
+  // Backend chỉ nhận ?keyword= ; lọc trạng thái làm trên giao diện
+  const res = useAsync(() => listCustomers(f.keyword), [f.keyword]);
+  const { loading } = res;
+  const data = (res.data || []).filter((u) => (f.status === 'active' ? u.status && !u.pendingLock
+    : f.status === 'pending' ? u.status && u.pendingLock
+      : f.status === 'locked' ? !u.status : true));
+  const paged = usePaged(data, 12);
+  const [kw, setKw] = useState(f.keyword || '');
   return (
     <AdminLayout title="Khách hàng">
       <div className="card">
         <div className="toolbar">
-          <input type="search" className="input" style={{ width: 'min(280px, 100%)' }} aria-label="Tìm khách hàng"
-            placeholder="Tên, email hoặc số điện thoại" value={keyword} onChange={(event) => setKeyword(event.target.value)} />
-          <select className="select" aria-label="Trạng thái khách hàng" value={status || ''}
-            onChange={(event) => navigate('/admin/customers' + buildQuery({ keyword: keyword.trim(), status: event.target.value }))}>
+          <form className="row" onSubmit={(e) => { e.preventDefault(); set({ keyword: kw }); }}><input className="input" style={{ width: 280 }} placeholder="Tên, email hoặc số điện thoại" value={kw} onChange={(e) => setKw(e.target.value)} /><button className="btn btn-outline btn-sm"><Icon name="search" size={16} /></button></form>
+          <select className="select" value={f.status || ''} onChange={(e) => set({ status: e.target.value })}>
             <option value="">Mọi trạng thái</option><option value="active">Hoạt động</option><option value="pending">Chờ khóa</option><option value="locked">Đã khóa</option>
           </select>
-          <span className="muted small" style={{ marginLeft: 'auto' }} role="status">{loading ? 'Đang tải khách hàng…' : `${data.length} khách hàng`}</span>
+          <span className="muted small" style={{ marginLeft: 'auto' }}>{data?.length ?? 0} khách hàng</span>
         </div>
-        {loading ? <Spinner /> : error ? <div className="card-body"><ErrorBox error={error} />
-          <button type="button" className="btn btn-outline btn-sm" onClick={reload}>Thử lại</button>
-        </div> : !data.length ? <Empty icon="users" title={term ? 'Không tìm thấy khách hàng phù hợp' : 'Không có khách hàng'} /> : (
+        {loading ? <Spinner /> : !data.length ? <Empty icon="users" title="Không có khách hàng" /> : (
           <>
-            <div className="table-wrap"><table className="table">
+            <table className="table">
               <thead><tr><th>Khách hàng</th><th>Liên hệ</th><th>Địa chỉ</th><th>Trạng thái</th></tr></thead>
               <tbody>
                 {paged.items.map((u) => (
                   <tr key={u.userId} className="clickable" onClick={() => navigate(`/admin/customers/${u.userId}`)}>
-                    <td><div className="row"><span className="avatar accent">{initials(u.fullName)}</span>
-                      <Link to={`/admin/customers/${encodeURIComponent(u.userId)}`} className="bold small" onClick={(event) => event.stopPropagation()}>{u.fullName}</Link>
-                    </div></td>
+                    <td><div className="row"><span className="avatar accent">{initials(u.fullName)}</span><div><div className="bold small">{u.fullName}</div><div className="xs muted mono">{u.userId}</div></div></div></td>
                     <td className="small">{u.email}<div className="xs muted">{u.phone}</div></td>
                     <td className="small">{[u.ward, u.city].filter(Boolean).join(', ') || '—'}</td>
                     <td><StatusOf u={u} /></td>
                   </tr>
                 ))}
               </tbody>
-            </table></div>
+            </table>
             <Pager p={paged} />
           </>
         )}
@@ -71,14 +55,14 @@ export function CustomersPage({ query }) {
 }
 
 export function CustomerDetailPage({ params }) {
-  const { data: u, loading, error, reload } = useAsync(() => getCustomer(params.id), [params.id], CUSTOMER_REFRESH_MS);
+  const { data: u, loading, error, reload } = useAsync(() => getCustomer(params.id), [params.id]);
   const toast = useToast();
   const [modal, setModal] = useState(null);
   if (loading) return <AdminLayout title="Khách hàng"><Spinner /></AdminLayout>;
   if (error || !u) return <AdminLayout title="Khách hàng"><Empty icon="users" title={error?.message || 'Không tìm thấy khách hàng'} /></AdminLayout>;
   return (
     <AdminLayout title={u.fullName} actions={<Link to="/admin/customers" className="btn btn-outline btn-sm"><Icon name="chevronLeft" size={16} /> Danh sách</Link>}>
-      <div style={{ maxWidth: 680 }}>
+      <div style={{ maxWidth: 420 }}>
         <div className="card">
           <div className="card-body center stack" style={{ alignItems: 'center' }}>
             <span className="avatar accent" style={{ width: 72, height: 72, fontSize: 24 }}>{initials(u.fullName)}</span>
@@ -87,16 +71,12 @@ export function CustomerDetailPage({ params }) {
           </div>
           <div className="card-body" style={{ borderTop: '1px solid var(--border)' }}>
             <dl className="kv" style={{ gridTemplateColumns: '110px 1fr' }}>
-              <dt>Họ và tên</dt><dd>{u.fullName || '—'}</dd>
-              <dt>Email</dt><dd>{u.email || '—'}</dd>
+              <dt>Mã</dt><dd className="mono small">{u.userId}</dd>
               <dt>Điện thoại</dt><dd>{u.phone || '—'}</dd>
               <dt>Ngày sinh</dt><dd>{fmtDate(u.dateOfBirth)}</dd>
               <dt>Giới tính</dt><dd>{u.gender || '—'}</dd>
-              <dt>Số nhà, đường</dt><dd>{u.addressLine || '—'}</dd>
-              <dt>Phường / xã</dt><dd>{u.ward || '—'}</dd>
-              <dt>Tỉnh / thành</dt><dd>{u.city || '—'}</dd>
-              <dt>Vai trò</dt><dd>Khách hàng</dd>
-              {!u.status && <><dt>Ngày khóa</dt><dd>{fmtDate(u.lockedDate)}</dd><dt>Lý do khóa</dt><dd>{u.lockedReason || '—'}</dd></>}
+              <dt>Địa chỉ</dt><dd>{[u.addressLine, u.ward, u.city].filter(Boolean).join(', ') || '—'}</dd>
+              {!u.status && <><dt>Ngày khóa</dt><dd>{fmtDate(u.lockedDate)}</dd><dt>Lý do</dt><dd>{u.lockedReason}</dd></>}
             </dl>
             {u.pendingLock && <div className="alert alert-warning small mt-16">Đã đạt 5 đơn giao thất bại nhưng còn đơn đang hoạt động. Khách không thể đặt đơn mới; hệ thống sẽ khóa khi các đơn kết thúc.</div>}
           </div>

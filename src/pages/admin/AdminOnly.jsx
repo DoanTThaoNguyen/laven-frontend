@@ -88,7 +88,7 @@ export function CompensationPage() {
     <AdminLayout title="Khuyến mãi bồi thường">
       <div className="grid-2" style={{ gridTemplateColumns: '400px 1fr', alignItems: 'start' }}>
         <div className="card">
-          <div className="card-header"><h3>Mẫu mã bồi thường</h3><Badge tone="neutral" plain>Luôn tắt</Badge></div>
+          <div className="card-header"><h3>Mã mẫu <span className="mono">KM00000000</span></h3><Badge tone="neutral" plain>Luôn tắt</Badge></div>
           {!t ? <Spinner /> : (
             <div className="card-body stack" style={{ gap: 14 }}>
               <div className="alert alert-info small"><Icon name="info" size={16} /> Khi nhân viên hủy đơn, hệ thống tạo mã ORDER riêng cho khách theo mẫu này: hiệu lực 1 tháng, dùng 1 lần. Giá trị tính bằng % tổng tiền đơn bị hủy.</div>
@@ -111,12 +111,12 @@ export function CompensationPage() {
           {list.loading ? <Spinner /> : (
             <>
               <table className="table">
-                <thead><tr><th>Mã</th><th>Khách hàng</th><th>Mức giảm</th><th>Hạn dùng</th><th>Trạng thái</th><th /></tr></thead>
+                <thead><tr><th>Mã</th><th>Mã khách hàng</th><th>Mức giảm</th><th>Hạn dùng</th><th>Trạng thái</th><th /></tr></thead>
                 <tbody>
                   {paged.items.map((p) => (
                     <tr key={p.promotionId}>
                       <td className="mono bold">{p.code}</td>
-                      <td className="small">{p.customer?.fullName || '—'}</td>
+                      <td className="mono small">{p.customerId}</td>
                       <td className="small">{discountText(p)}</td>
                       <td className="small nowrap">{fmtDate(p.endDate)}</td>
                       <td>{!p.status ? <Badge tone="neutral">Tắt / đã dùng hết lượt</Badge> : p.endDate < todayStr() ? <Badge tone="neutral">Hết hạn</Badge> : <Badge tone="success">Còn hiệu lực</Badge>}</td>

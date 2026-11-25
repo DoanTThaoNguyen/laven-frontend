@@ -48,7 +48,7 @@ function PromoModal({ p, onClose, onSave }) {
             <Field label="Thương hiệu"><div className="chips">{opts.data?.brands.map((b) => <button key={b} type="button" className={`chip ${f.brands.includes(b) ? 'active' : ''}`} onClick={() => toggle('brands', b)}>{b}</button>)}</div></Field>
             <Field label="Loại sản phẩm"><div className="chips">{cats.data?.map((c) => <button key={c.categoryId} type="button" className={`chip ${f.categoryIds.includes(c.categoryId) ? 'active' : ''}`} onClick={() => toggle('categoryIds', c.categoryId)}>{c.categoryName}</button>)}</div></Field>
             <Field label="Sản phẩm cụ thể">
-              <div className="chips mb-8">{f.productIds.map((id) => { const x = prods.data?.find((y) => y.productId === id); return <button key={id} type="button" className="chip active" onClick={() => toggle('productIds', id)}>{x ? `${x.brand} ${x.productName}` : 'Sản phẩm đã chọn'} <Icon name="x" size={12} /></button>; })}</div>
+              <div className="chips mb-8">{f.productIds.map((id) => { const x = prods.data?.find((y) => y.productId === id); return <button key={id} type="button" className="chip active" onClick={() => toggle('productIds', id)}>{x ? `${x.brand} ${x.productName}` : id} <Icon name="x" size={12} /></button>; })}</div>
               <input className="input input-sm" placeholder="Gõ để tìm và thêm sản phẩm…" value={pq} onChange={(e) => setPq(e.target.value)} />
               {pq && <div className="card mt-8" style={{ maxHeight: 160, overflow: 'auto' }}>
                 {prods.data?.filter((x) => x.displayName.toLowerCase().includes(pq.toLowerCase()) && !f.productIds.includes(x.productId)).slice(0, 8).map((x) => (

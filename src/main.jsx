@@ -8,6 +8,14 @@ import './styles/index.css';
 import './styles/layout.css';
 import './styles/storefront.css';
 
+// [TV2] Link trong email của backend (EmailService) không có dấu #:
+//   http://localhost:5173/reset-password?token=...
+// Router của app dùng hash → đổi thành http://localhost:5173/#/reset-password?token=... trước khi hiển thị.
+const { pathname, search, hash } = window.location;
+if (!hash && /^\/(reset-password|verify)\/?$/.test(pathname)) {
+  window.history.replaceState(null, '', `/#${pathname.replace(/\/$/, '')}${search}`);
+}
+
 ReactDOM.createRoot(document.getElementById('root')).render(
   <React.StrictMode>
     <Provider store={store}>

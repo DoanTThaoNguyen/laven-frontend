@@ -8,6 +8,7 @@ import { useAsync, Empty, ErrorBox } from '../../components/ui.jsx';
 import { getProducts, getCategories, getFilterOptions } from '../../services/productService.js';
 import { resolveCatalogCategory } from '../../utils/catalogCategories.js';
 import { money } from '../../utils/format.js';
+import { encodeFilterValues, filterValues } from '../../utils/catalogFilterValues.js';
 
 const priceRanges = [
   ['', '', 'Tất cả mức giá'],
@@ -111,9 +112,9 @@ function QuickPrice({ group, value, maxCatalogPrice, onSelect }) {
 
 function createFilter(id, label, entries) {
   return {
-    id, label, empty: '', choices: [['', 'Tất cả'], ...entries],
-    getValue: (values) => values[id],
-    toPatch: (value) => ({ [id]: value }),
+    id, label, multiple: true, choices: entries,
+    getValue: (values) => filterValues(values[id]),
+    toPatch: (values) => ({ [id]: encodeFilterValues(values) }),
   };
 }
 
@@ -162,10 +163,11 @@ function StandardProductList({ query }) {
     return list.length;
   }, [queryKey]);
   const activeFilters = [
-    [query.brand, { brand: '' }],
-    [options.data?.colors?.find((color) => color.colorId === query.color)?.name ?? query.color, { color: '' }],
-    [query.material, { material: '' }],
-    ...extraFilters.map(([key]) => [query[key], { [key]: '' }]),
+    ...groups.filter((group) => group.multiple).flatMap((group) => {
+      const values = group.getValue(filters);
+      return values.map((value) => [group.choices.find(([key]) => key === value)?.[1] ?? value,
+        group.toPatch(values.filter((item) => item !== value)), `${group.id}:${value}`]);
+    }),
     [(query.minPrice || query.maxPrice) && (currentPrice?.[2] || 'Khoảng giá tùy chọn'), { minPrice: '', maxPrice: '' }],
     [query.onSale && 'Đang giảm giá', { onSale: '' }],
   ].filter(([value]) => Boolean(value));
@@ -204,8 +206,8 @@ function StandardProductList({ query }) {
       )}
       {activeFilters.length > 0 && (
         <div className="catalog-applied">
-          {activeFilters.map(([label, patch]) => (
-            <button key={Object.keys(patch)[0]} type="button" className="catalog-applied-chip" onClick={() => set(patch)} aria-label={`Bỏ bộ lọc ${label}`}>
+          {activeFilters.map(([label, patch, key]) => (
+            <button key={key ?? Object.keys(patch)[0]} type="button" className="catalog-applied-chip" onClick={() => set(patch)} aria-label={`Bỏ bộ lọc ${label}`}>
               <span>{label}</span><Icon name="x" size={12} />
             </button>
           ))}

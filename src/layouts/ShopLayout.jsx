@@ -178,7 +178,7 @@ function Header() {
             }}>
             Thương hiệu <Icon name="chevronDown" size={16} />
           </button>
-          <Link to="/products?onSale=1" className="nav-right" aria-current={promotions ? 'page' : undefined}><Icon name="flame" size={21} /> Ưu đãi</Link>
+          <Link to="/products?onSale=1" className="nav-right" aria-current={promotions ? 'page' : undefined}><Icon name="flame" size={20} /> Ưu đãi đang diễn ra</Link>
         </div>
         <div id="nav-brands" className="nav-brand-panel" ref={brandPanel} hidden={!brandOpen}
           onPointerEnter={() => clearTimeout(brandCloseTimer.current)} onPointerLeave={leaveBrands}>

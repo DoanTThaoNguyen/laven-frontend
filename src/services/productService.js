@@ -1,6 +1,7 @@
 // [TV1] Sản phẩm công khai (không cần đăng nhập): UC01, UC02
 import http, { USE_MOCK } from '../api/http.js';
 import { resolveCatalogCategory } from '../utils/catalogCategories.js';
+import { filterValues } from '../utils/catalogFilterValues.js';
 
 const pendingImages = new Map();
 const pendingProductDetails = new Map();
@@ -29,15 +30,23 @@ function presentProduct(product) {
 
 /** params: { keyword, category, brand, minPrice, maxPrice, color, size, material, onSale, sort } */
 export async function getProducts(params = {}) {
-  const { category, color, onSale, sort, warranty, waterResistance, wheel, zipper, ...filters } = params;
+  const { category, color, size, brand, material, onSale, sort, warranty, waterResistance, wheel, zipper, ...filters } = params;
   const categoryIds = category ? resolveCatalogCategory(category, await getCategories()).ids : [undefined];
-  const lists = await Promise.all(categoryIds.map((categoryId) => http.get('/api/public/products', {
-    params: USE_MOCK ? { ...filters, category: categoryId, color, onSale, sort } : { ...filters, categoryId, colorId: color },
-  })));
-  const products = lists.flat().map(presentProduct);
-  const specs = Object.entries({ warranty, waterResistance, wheel, zipper }).filter(([, value]) => value);
+  const dimensions = [[USE_MOCK ? 'color' : 'colorId', filterValues(color)], ['size', filterValues(size)]]
+    .filter(([, values]) => values.length);
+  const requestGroups = dimensions.length ? dimensions.map(([key, values]) => values.map((value) => ({ [key]: value }))) : [[{}]];
+  const matchesByGroup = await Promise.all(requestGroups.map(async (choices) => {
+    const lists = await Promise.all(categoryIds.flatMap((categoryId) => choices.map((choice) => http.get('/api/public/products', {
+      params: { ...filters, ...choice, ...(USE_MOCK ? { category: categoryId, onSale, sort } : { categoryId }) },
+    }))));
+    return new Map(lists.flat().map((product) => [product.productId, product]));
+  }));
+  const products = [...matchesByGroup[0].values()]
+    .filter((product) => matchesByGroup.every((group) => group.has(product.productId))).map(presentProduct);
+  const specs = Object.entries({ brand, material, warranty, waterResistance, wheel, zipper })
+    .map(([field, value]) => [field, filterValues(value)]).filter(([, values]) => values.length);
   const matching = products.filter((product) => (!onSale || USE_MOCK || product.discount > 0)
-    && specs.every(([field, value]) => product[field]?.trim() === value));
+    && specs.every(([field, values]) => values.some((value) => product[field]?.trim().toLowerCase() === value.trim().toLowerCase())));
   const sorters = {
     price_asc: (a, b) => a.finalPrice - b.finalPrice,
     price_desc: (a, b) => b.finalPrice - a.finalPrice,

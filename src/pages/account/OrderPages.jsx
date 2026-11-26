@@ -1,8 +1,10 @@
 import { useState } from 'react';
 import { Link, buildQuery } from '../../router.jsx';
-import { Empty, ErrorBox, OrderStatusBadge, PaymentBadge, ProductImage, ReasonModal, ReturnBadge, Spinner, useAsync } from '../../components/ui.jsx';
+import { Empty, ErrorBox, OrderStatusBadge, PaymentBadge, ReasonModal, ReturnBadge, Spinner, useAsync } from '../../components/ui.jsx';
+import { CancellationInfo, OrderItemList, OrderTimeline, OrderTotals, PageLinks, ReturnSummary } from '../../components/OrderParts.jsx';
 import { cancelOrder, getMyOrder, getMyOrders } from '../../services/orderService.js';
-import { fmtDate, money, ORDER_STATUS, PAYMENT_METHOD } from '../../utils/format.js';
+import { fmtDate, fmtDateTime, money, ORDER_STATUS, PAYMENT_METHOD } from '../../utils/format.js';
+import { canCancel, canRequestReturn, canViewPayment, returnDeadline } from '../../utils/order.js';
 import AccountShell from './AccountShell.jsx';
 
 const orderList = '/account/orders';
@@ -13,25 +15,14 @@ function statusFromQuery(query) {
 }
 
 function OrderCard({ order, status, page }) {
-  const items = order.details ?? [];
-  const firstItem = items[0];
   return (
     <article className="card order-card">
       <header className="order-card-header">
-        <div><h2>Đơn {order.orderId}</h2><span className="muted small">{fmtDate(order.createdAt)}</span></div>
-        <OrderStatusBadge s={order.orderStatus} />
+        <div><h2>Đơn {order.orderId}</h2><span className="muted small">{fmtDateTime(order.createdAt)}</span></div>
+        <div className="row wrap"><OrderStatusBadge s={order.orderStatus} /><PaymentBadge s={order.paymentStatus} /></div>
       </header>
-      {firstItem?.product && <div className="order-card-product">
-        <div className="thumb"><ProductImage product={firstItem.product} color={firstItem.colorId} /></div>
-        <div>
-          <strong>{firstItem.product.displayName || firstItem.product.productDisplayName || firstItem.product.productName}</strong>
-          <div className="muted small">{[firstItem.variant?.size, firstItem.color?.name].filter(Boolean).join(' · ')}</div>
-          {items.length > 1 && <div className="muted small">+ {items.length - 1} mặt hàng khác</div>}
-        </div>
-        <span className="muted small">× {firstItem.quantity}</span>
-      </div>}
       <footer className="order-card-footer">
-        {(order.itemCount != null || items.length > 0) && <span className="muted small">{order.itemCount ?? items.reduce((total, item) => total + item.quantity, 0)} sản phẩm</span>}
+        <span className="muted small">{PAYMENT_METHOD[order.paymentMethod]} · Giao đến {order.receiverCity}</span>
         <div className="order-card-actions">
           <div><span className="muted small">Tổng tiền </span><strong>{money(order.totalAmount)}</strong></div>
           <Link className="btn btn-outline" to={`${orderList}/${order.orderId}` + buildQuery({ status, page: page || undefined })}>Xem đơn hàng</Link>
@@ -43,11 +34,8 @@ function OrderCard({ order, status, page }) {
 
 export function OrdersPage({ query }) {
   const status = statusFromQuery(query);
-  const requestedPage = Number(query?.page);
-  const page = Number.isSafeInteger(requestedPage) && requestedPage > 0 ? requestedPage : 0;
+  const page = Math.max(0, Number(query?.page) || 0);
   const orders = useAsync(() => getMyOrders({ status, page }), [status, page]);
-  const visibleOrders = orders.data?.content;
-  const pageLink = (next) => orderList + buildQuery({ status, page: next || undefined });
   return (
     <AccountShell>
       <h1 className="page-title mb-16">Đơn hàng của tôi</h1>
@@ -59,9 +47,9 @@ export function OrdersPage({ query }) {
       </nav>
       {orders.loading ? <Spinner /> : orders.error ? <ErrorBox error={orders.error} /> : (
         <>
-          <p className="muted small order-result-count" role="status">{orders.data?.totalElements ?? 0} đơn hàng</p>
-          {visibleOrders?.length ? <div className="stack">
-            {visibleOrders.map((order) => <OrderCard key={order.orderId} order={order} status={status} page={page} />)}
+          <p className="muted small order-result-count" role="status">{orders.data.totalElements} đơn hàng</p>
+          {orders.data.content.length ? <div className="stack">
+            {orders.data.content.map((order) => <OrderCard key={order.orderId} order={order} status={status} page={page} />)}
           </div> : <div className="card">
             {status ? <Empty icon="bag" title="Không có đơn ở trạng thái này">
               <Link className="btn btn-outline" to={orderList}>Xem tất cả đơn hàng</Link>
@@ -69,40 +57,10 @@ export function OrdersPage({ query }) {
               <Link className="btn btn-primary" to="/products">Khám phá sản phẩm</Link>
             </Empty>}
           </div>}
-          {orders.data?.totalPages > 1 && (
-            <nav className="pager" aria-label="Trang đơn hàng">
-              {page > 0 && <Link className="btn btn-outline btn-sm" to={pageLink(page - 1)}>Trang trước</Link>}
-              <span>Trang {page + 1} / {orders.data.totalPages}</span>
-              {page + 1 < orders.data.totalPages && <Link className="btn btn-outline btn-sm" to={pageLink(page + 1)}>Trang sau</Link>}
-            </nav>
-          )}
+          <PageLinks data={orders.data} link={(next) => orderList + buildQuery({ status, page: next || undefined })} />
         </>
       )}
     </AccountShell>
-  );
-}
-
-function OrderDetailItem({ item }) {
-  const { product, variant, color, quantity, subtotal } = item;
-  const name = product?.displayName || product?.productName || 'Sản phẩm';
-  const options = [variant?.size, color?.name].filter(Boolean).join(' · ');
-  const preview = (
-    <>
-      <span className="thumb order-item-thumb" aria-hidden="true"><ProductImage product={product} color={item.colorId} /></span>
-      <span className="order-item-copy">
-        <strong>{name}</strong>
-        <small className="muted">{options ? `${options} · ` : ''}SL: {quantity}</small>
-      </span>
-    </>
-  );
-
-  return (
-    <li className="order-detail-item">
-      {product?.productId ? (
-        <Link className="order-item-preview" to={`/products/${encodeURIComponent(product.productId)}`}>{preview}</Link>
-      ) : <div className="order-item-preview">{preview}</div>}
-      <strong className="order-item-price">{money(subtotal)}</strong>
-    </li>
   );
 }
 
@@ -116,42 +74,44 @@ export function OrderDetailPage({ params, query }) {
       <h1 className="page-title mb-16">Đơn {params.id}</h1>
       {result.loading ? <Spinner /> : result.error ? <ErrorBox error={result.error} /> : order && (
         <div className="stack">
-          <div className="row wrap">
-            <OrderStatusBadge s={order.orderStatus} />
-            <PaymentBadge s={order.paymentStatus} />
-            {order.returnRecord && <ReturnBadge s={order.returnRecord.status} />}
-          </div>
+          <section className="card card-body stack">
+            <div className="row wrap">
+              <OrderStatusBadge s={order.orderStatus} />
+              <PaymentBadge s={order.paymentStatus} />
+              {order.returnRecord && <ReturnBadge s={order.returnRecord.status} />}
+            </div>
+            <OrderTimeline order={order} />
+          </section>
           <section className="card">
             <div className="card-header"><h2>Sản phẩm</h2></div>
             <div className="card-body">
-              {order.details?.length > 0 && <ul className="order-detail-items">
-                {order.details.map((item) => <OrderDetailItem key={item.key} item={item} />)}
-              </ul>}
-              <div className="summary-row"><span>Phí vận chuyển</span><span>{money(order.shippingFee)}</span></div>
-              {order.discountAmount > 0 && <div className="summary-row"><span>Đã giảm</span><span>{money(order.discountAmount)}</span></div>}
-              <div className="summary-row total"><span>Tổng thanh toán</span><span className="v">{money(order.totalAmount)}</span></div>
+              <OrderItemList items={order.details} />
+              <OrderTotals order={order} />
             </div>
           </section>
           <section className="card card-body">
             <h2>Giao hàng và thanh toán</h2>
             <p>{order.receiverName} · {order.receiverPhone}</p>
             <p>{[order.receiverAddressLine, order.receiverWard, order.receiverCity].filter(Boolean).join(', ')}</p>
+            {order.note && <p>Ghi chú · {order.note}</p>}
             <p>{PAYMENT_METHOD[order.paymentMethod]}</p>
             {order.trackingCode && <p>Mã vận đơn <strong>{order.trackingCode}</strong></p>}
-            {order.cancellation && <p>Lý do hủy đơn · {order.cancellation.reason}</p>}
+            {order.refundedAt && <p>Đã hoàn tiền lúc {fmtDateTime(order.refundedAt)}</p>}
+            {order.orderStatus === 'COMPLETED' && !order.returnRecord && (
+              <p className="muted small">{canRequestReturn(order)
+                ? `Bạn có thể yêu cầu trả hàng đến hết ngày ${fmtDate(returnDeadline(order))} nếu sản phẩm có lỗi của cửa hàng.`
+                : 'Đơn hàng đã quá thời hạn yêu cầu trả hàng.'}</p>
+            )}
             <div className="row wrap">
-              {order.orderStatus === 'PENDING' && order.paymentMethod === 'BANK_TRANSFER' && ['PENDING', 'FAILED', 'WAITING'].includes(order.paymentStatus) && (
-                <Link className="btn btn-primary" to={`/payment/${order.orderId}`}>Xem thanh toán VietQR</Link>
-              )}
-              {order.orderStatus === 'PENDING' && order.paymentStatus !== 'WAITING' && (
-                <button className="btn btn-outline" onClick={() => setCancelling(true)}>Hủy đơn hàng</button>
-              )}
-              {order.orderStatus === 'COMPLETED' && !order.returnRecord && (
-                <Link className="btn btn-outline" to={`/account/orders/${order.orderId}/return`}>Yêu cầu trả hàng</Link>
-              )}
+              {canViewPayment(order) && <Link className="btn btn-primary" to={`/payment/${order.orderId}`}>Xem thanh toán VietQR</Link>}
+              {canCancel(order) && <button className="btn btn-outline" onClick={() => setCancelling(true)}>Hủy đơn hàng</button>}
+              {canRequestReturn(order) && <Link className="btn btn-outline" to={`/account/orders/${order.orderId}/return`}>Yêu cầu trả hàng</Link>}
             </div>
           </section>
-          {cancelling && <ReasonModal title="Hủy đơn hàng" danger confirmText="Xác nhận hủy" onClose={() => setCancelling(false)}
+          {order.cancellation && <section className="card card-body"><h2>Thông tin hủy đơn</h2><CancellationInfo cancellation={order.cancellation} /></section>}
+          {order.returnRecord && <section className="card card-body"><h2>Thông tin trả hàng</h2><ReturnSummary record={order.returnRecord} /></section>}
+          {cancelling && <ReasonModal title="Hủy đơn hàng" label="Lý do hủy" danger confirmText="Xác nhận hủy" onClose={() => setCancelling(false)}
+            suggestions={['Đổi ý, không muốn mua nữa', 'Muốn đổi sản phẩm khác', 'Đặt nhầm địa chỉ nhận hàng']}
             onSubmit={async (reason) => { await cancelOrder(order.orderId, reason); await result.reload(); }} />}
         </div>
       )}

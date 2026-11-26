@@ -3,6 +3,7 @@ import { Link, navigate, useLocation, buildQuery } from '../router.jsx';
 import { Icon } from '../components/Icon.jsx';
 import { useAuth, useCart, useToast } from '../store/hooks.js';
 import ChatWidget from '../components/ChatWidget.jsx';
+import AdvisorBot from '../components/AdvisorBot.jsx';
 import { ROLE, initials } from '../utils/format.js';
 import { USE_MOCK } from '../api/http.js';
 import { resolveCatalogCategory } from '../utils/catalogCategories.js';
@@ -276,6 +277,7 @@ export default function ShopLayout({ children }) {
       <main id="store-main" tabIndex={-1}>{children}</main>
       <Footer />
       <ChatWidget />
+      <AdvisorBot />
     </div>
   );
 }

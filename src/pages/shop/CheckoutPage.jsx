@@ -60,7 +60,12 @@ export default function CheckoutPage() {
 
   const currentQuote = quote?.request === request ? quote : null;
   const totals = currentQuote?.data;
-  const ready = totals && !Object.values(totals.errors ?? {}).some(Boolean);
+  const ready = Boolean(totals);
+  // Có kết quả xem trước thì hiện đúng đơn giá backend tính (đã trừ khuyến mãi sản phẩm)
+  const summaryLines = totals?.items?.map((item) => ({
+    key: `${item.variantId}|${item.colorId}`, name: item.productDisplayName,
+    options: [item.size, item.colorName].filter(Boolean).join(' · '), quantity: item.quantity, subtotal: item.subtotal,
+  })) ?? lines.map((line) => ({ key: line.key, name: line.product?.displayName, quantity: line.quantity, subtotal: line.subtotal }));
 
   async function submit(event) {
     event.preventDefault();
@@ -95,10 +100,10 @@ export default function CheckoutPage() {
   );
 
   const inputs = [
-    ['receiverName', 'Họ và tên', { autoComplete: 'shipping name' }],
+    ['receiverName', 'Họ và tên', { autoComplete: 'shipping name', maxLength: 50 }],
     ['receiverPhone', 'Số điện thoại', { type: 'tel', autoComplete: 'shipping tel', pattern: '0[0-9]{9}', title: '10 chữ số, bắt đầu bằng 0' }],
-    ['receiverWard', 'Phường / xã', { autoComplete: 'shipping address-level3' }],
-    ['receiverAddressLine', 'Số nhà, tên đường', { autoComplete: 'shipping address-line1' }],
+    ['receiverWard', 'Phường / xã', { autoComplete: 'shipping address-level3', maxLength: 100 }],
+    ['receiverAddressLine', 'Số nhà, tên đường', { autoComplete: 'shipping address-line1', maxLength: 255 }],
   ];
 
   return (
@@ -117,12 +122,12 @@ export default function CheckoutPage() {
               <label className="field full"><span className="label">Tỉnh / thành phố</span>
                 <select className="select" name="receiverCity" required autoComplete="shipping address-level1" value={receiver.receiverCity} onChange={updateReceiver}>
                   <option value="">{cities.loading ? 'Đang tải…' : 'Chọn tỉnh / thành phố'}</option>
-                  {cities.data?.map(({ city }) => <option key={city}>{city}</option>)}
+                  {cities.data?.map(({ city, priceShip }) => <option key={city} value={city}>{city} · phí ship {money(priceShip)}</option>)}
                 </select>
               </label>
               {cities.error && <div className="full"><ErrorBox error={cities.error} /></div>}
               <label className="field full"><span className="label">Ghi chú giao hàng (tùy chọn)</span>
-                <textarea className="textarea" value={note} onChange={(event) => setNote(event.target.value)} />
+                <textarea className="textarea" maxLength={1000} value={note} onChange={(event) => setNote(event.target.value)} />
               </label>
             </div>
           </section>
@@ -140,8 +145,10 @@ export default function CheckoutPage() {
         <section className="card sticky purchase-summary">
           <div className="card-header"><h2>Đơn hàng của bạn</h2></div>
           <div className="card-body stack">
-            {lines.map((line) => <div className="summary-row" key={line.key}><span>{line.product?.displayName} × {line.quantity}</span><strong>{money(line.subtotal)}</strong></div>)}
-            <CheckoutPromotions key={contextKey} promotions={promotions} context={context} codes={codes} errors={totals?.errors} submitting={busy}
+            {summaryLines.map((line) => <div className="summary-row" key={line.key}>
+              <span>{line.name} × {line.quantity}{line.options && <><br /><small className="muted">{line.options}</small></>}</span><strong>{money(line.subtotal)}</strong>
+            </div>)}
+            <CheckoutPromotions key={contextKey} promotions={promotions} context={context} codes={codes} submitting={busy}
               productTotal={totals?.productTotal ?? lines.reduce((total, line) => total + line.subtotal, 0)}
               onChecking={setCheckingCode}
               onChange={(key, value) => {
@@ -149,6 +156,7 @@ export default function CheckoutPage() {
                 setCodes((previous) => ({ ...previous, [key]: value }));
               }} />
             <div aria-live="polite">
+              {totals && <div className="summary-row"><span>Tiền hàng</span><span>{money(totals.productTotal)}</span></div>}
               <div className="summary-row"><span>Phí vận chuyển</span><span>{totals ? money(totals.shippingFee) : 'Chọn tỉnh / thành phố'}</span></div>
               {totals?.orderDiscount > 0 && <div className="summary-row"><span>Giảm đơn hàng</span><span className="neg">−{money(totals.orderDiscount)}</span></div>}
               {totals?.shippingDiscount > 0 && <div className="summary-row"><span>Giảm phí vận chuyển</span><span className="neg">−{money(totals.shippingDiscount)}</span></div>}

@@ -8,15 +8,15 @@ const slots = [
   { key: 'shippingCode', type: 'SHIPPING', field: 'shippingPromotion', label: 'Mã giảm phí vận chuyển' },
 ];
 
+/** Gọi xem trước với mã đặt vào ô ORDER hoặc SHIPPING; backend trả 400 kèm lý do nếu mã không dùng được */
 async function checkCode(context, slot, code) {
   const result = await previewOrder({ ...context, [slot.key]: code });
-  if (result.errors?.[slot.key]) throw new Error(result.errors[slot.key]);
   const promotion = result[slot.field];
   if (!promotion) throw new Error('Mã ưu đãi không áp dụng được cho đơn này.');
-  return { key: slot.key, code: promotion.promotionCode ?? promotion.code ?? code };
+  return { key: slot.key, code: promotion.promotionCode };
 }
 
-export default function CheckoutPromotions({ promotions, context, codes, onChange, onChecking, productTotal, errors, submitting }) {
+export default function CheckoutPromotions({ promotions, context, codes, onChange, onChecking, productTotal, submitting }) {
   const [input, setInput] = useState('');
   const [feedback, setFeedback] = useState(null);
   const [checking, setChecking] = useState(false);
@@ -27,7 +27,7 @@ export default function CheckoutPromotions({ promotions, context, codes, onChang
   }, []);
 
   const today = todayStr();
-  const eligible = (promotions.data ?? []).filter((item) => item.code && item.status && !item.used
+  const eligible = (promotions.data ?? []).filter((item) => item.code && item.status
     && (!item.startDate || item.startDate <= today) && (!item.endDate || item.endDate >= today)
     && (item.minOrderValue ?? 0) <= productTotal);
 
@@ -48,7 +48,8 @@ export default function CheckoutPromotions({ promotions, context, codes, onChang
         verified = results.find(({ status }) => status === 'fulfilled')?.value;
         if (!verified) {
           const messages = [...new Set(results.map(({ reason }) => reason?.message).filter(Boolean))];
-          throw new Error(messages.find((message) => !/không (phải|đúng) (?:là )?(?:loại|mã giảm)/i.test(message))
+          // Mã chỉ hợp lệ ở một ô nên ô còn lại luôn báo "không áp dụng cho loại này" → ưu tiên lý do thật
+          throw new Error(messages.find((message) => !/cho loại này/i.test(message))
             || 'Mã ưu đãi không áp dụng được cho đơn này.');
         }
       }
@@ -73,12 +74,11 @@ export default function CheckoutPromotions({ promotions, context, codes, onChang
           <label className="field" key={key}>
             <span className="label">{label}</span>
             <select className="select" value={selected} disabled={checking || submitting}
-              aria-invalid={Boolean(errors?.[key])} onChange={(event) => { setFeedback(null); onChange(key, event.target.value); }}>
+              onChange={(event) => { setFeedback(null); onChange(key, event.target.value); }}>
               <option value="">{promotions.loading ? 'Đang tải mã…' : choices.length ? 'Không áp dụng mã' : 'Chưa có mã đủ điều kiện'}</option>
               {selected && !choices.some((item) => item.code === selected) && <option value={selected}>{selected}</option>}
               {choices.map((item) => <option key={item.code} value={item.code}>{item.code} · {discountText(item)}</option>)}
             </select>
-            {errors?.[key] && <span className="field-error">{errors[key]}</span>}
           </label>
         );
       })}

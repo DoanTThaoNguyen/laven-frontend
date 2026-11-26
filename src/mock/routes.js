@@ -87,8 +87,11 @@ export const routes = [
   ['GET', '/api/staff/products/:id/variants', async ({ params }) => (await staff.getProductAdmin(params.id)).variants],
   ['POST', '/api/staff/products/:id/images', ({ params, body }) => staff.saveProductImage(params.id, body)],
   ['PUT', '/api/staff/products/:id/images/:imageId/cover', ({ params }) => staff.setProductCover(params.id, params.imageId)],
+  ['DELETE', '/api/staff/products/:id/images/cover', ({ params }) => staff.clearProductCover(params.id)],
+  ['PUT', '/api/staff/images/:imageId', ({ params, body }) => staff.replaceProductImage(params.imageId, body.imageUrl)],
   ['DELETE', '/api/staff/images/:imageId', ({ params }) => staff.deleteProductImage(params.imageId)],
   ['GET', '/api/staff/stocks', ({ query }) => staff.getProductStocks(query.productId)],
+  ['POST', '/api/staff/products/:id/changes', ({ params, body }) => staff.patchProduct(params.id, body)],
   ['PUT', '/api/staff/products/:id', ({ params, body }) => staff.saveProduct({ ...body, productId: params.id })],
   ['PUT', '/api/staff/products/:id/status', ({ params, body }) => staff.setProductStatus(params.id, body.status, body.reason)],
   ['POST', '/api/staff/products/:id/variants', ({ params, body }) => staff.saveVariant(params.id, { ...body, variantId: null })],
@@ -100,6 +103,8 @@ export const routes = [
 
   // ---------- Staff: loại sản phẩm, phí ship ----------
   ['GET', '/api/staff/categories', () => staff.listCategoriesAdmin()],
+  ['GET', '/api/staff/categories/:id/products', ({ params, query }) => staff.listCategoryProductPage(params.id, query)],
+  ['POST', '/api/staff/categories/:id/products/status', ({ params, body }) => staff.updateCategoryProductStatuses(params.id, body)],
   ['POST', '/api/staff/categories', ({ body }) => staff.saveCategory({ ...body, categoryId: null })],
   ['PUT', '/api/staff/categories/:id', ({ params, body }) => staff.saveCategory({ ...body, categoryId: params.id })],
   ['GET', '/api/staff/ship-costs', () => staff.listShipCostsAdmin()],

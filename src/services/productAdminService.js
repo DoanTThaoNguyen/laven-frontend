@@ -2,12 +2,21 @@
 // Endpoint: /api/staff/products, /variants, /stocks, /colors, /categories, /ship-costs
 import http, { USE_MOCK } from '../api/http.js';
 
+function todayProductPrefix() {
+  const date = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Ho_Chi_Minh', year: 'numeric', month: '2-digit', day: '2-digit',
+  }).formatToParts(new Date());
+  return 'PRO' + ['year', 'month', 'day'].map((type) => date.find((part) => part.type === type).value).join('');
+}
+
 // ---------- Sản phẩm, biến thể, tồn kho, màu ----------
 export async function listProductsAdmin({ category, status, ...filters } = {}) {
+  const todayPrefix = status === 'today' ? todayProductPrefix() : undefined;
   const products = await http.get('/api/staff/products', {
     params: USE_MOCK ? { ...filters, category, status: status === 'draft' ? 'off' : status }
-      : { ...filters, categoryId: category, status: status ? ['on', 'low-stock'].includes(status) : undefined, lowStock: status === 'low-stock' || undefined },
+      : { ...filters, productId: todayPrefix ?? filters.productId, categoryId: category, status: status && status !== 'today' ? ['on', 'low-stock'].includes(status) : undefined, lowStock: status === 'low-stock' || undefined },
   });
+  if (todayPrefix) return products.filter((product) => product.productId.startsWith(todayPrefix));
   if (status === 'draft') return products.filter((p) => p.expectedImageCount != null);
   if (status === 'off') return products.filter((p) => p.expectedImageCount == null);
   return products;
@@ -76,7 +85,25 @@ export async function uploadProductImage(id, file, displayOrder) {
 
 // ---------- Loại sản phẩm, phí vận chuyển ----------
 export const listCategoriesAdmin = () => http.get('/api/staff/categories');
-export const saveCategory = ({ categoryId, ...body }) =>
-  (categoryId ? http.put(`/api/staff/categories/${categoryId}`, body) : http.post('/api/staff/categories', body));
+export const listCategoryProductPage = (id, params) =>
+  http.get('/api/staff/categories/' + encodeURIComponent(id) + '/products', { params });
+export const updateCategoryProductStatuses = (id, body) =>
+  http.post('/api/staff/categories/' + encodeURIComponent(id) + '/products/status', body);
+export const saveCategory = ({ categoryId, status, ...body }) => categoryId
+  ? http.put('/api/staff/categories/' + encodeURIComponent(categoryId), { ...body, status }, { params: { status } })
+  : http.post('/api/staff/categories', body);
 export const listShipCostsAdmin = () => http.get('/api/staff/ship-costs');
 export const updateShipCost = (id, priceShip) => http.put(`/api/staff/ship-costs/${id}`, { priceShip });
+
+export const patchStaffProduct = (id, changes) => http.post(draftPath(id) + '/changes', changes);
+export const clearStaffProductCover = (id) => http.delete(draftPath(id) + '/images/cover');
+export const replaceStaffProductImage = (imageId, body) => http.put('/api/staff/images/' + encodeURIComponent(imageId), body);
+
+const importPath = '/api/staff/products/import';
+export const getProductImportTemplate = (format) => http.get(importPath + '/template', { params: { format }, responseType: 'blob' });
+export const previewProductImport = (file) => {
+  const form = new FormData();
+  form.append('file', file);
+  return http.post(importPath + '/preview', form);
+};
+export const confirmProductImport = (request) => http.post(importPath, request);

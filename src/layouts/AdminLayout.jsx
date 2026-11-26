@@ -26,8 +26,9 @@ const MENU = [
   { to: '/admin/airlines', icon: 'bag', label: 'Hãng bay & hành lý', admin: true },
 ];
 
-export default function AdminLayout({ title, actions, children, chatUnread }) {
+export default function AdminLayout({ title, headingDetail, compactHeading, fitViewport, actions, children, chatUnread }) {
   const { path } = useLocation();
+  const isChatPage = path === '/admin/chat';
   const { user, isAdmin, isStaff, logout } = useAuth();
   const toast = useToast();
   const [navigationOpen, setNavigationOpen] = useState(false);
@@ -43,7 +44,7 @@ export default function AdminLayout({ title, actions, children, chatUnread }) {
   const menuPath = path === '/admin/inventory' ? '/admin/products' : path;
   const active = (m) => (m.exact ? menuPath === m.to : menuPath === m.to || menuPath.startsWith(m.to + '/'));
   return (
-    <div className={`admin laven-admin${path === '/admin/chat' ? ' admin-chat-layout' : ''}`}>
+    <div className={`admin laven-admin${isChatPage ? ' admin-chat-layout' : ''}${fitViewport ? ' admin-fit-viewport' : ''}`}>
       <button className="admin-nav-toggle btn btn-primary" aria-controls="admin-navigation" aria-expanded={navigationOpen} onClick={() => setNavigationOpen(!navigationOpen)}>
         <Icon name="grid" size={18} /> Menu quản trị
       </button>
@@ -84,7 +85,13 @@ export default function AdminLayout({ title, actions, children, chatUnread }) {
           </div>
         </div>
         <main className="admin-content">
-          <header className="admin-page-heading"><h1>{title}</h1>{actions && <div className="admin-page-actions">{actions}</div>}</header>
+          <header className={`admin-page-heading${compactHeading || isChatPage ? ' admin-page-heading-compact' : ''}`}>
+            <div>
+              <h1>{title}</h1>
+              {headingDetail && <div className="admin-heading-detail">{headingDetail}</div>}
+            </div>
+            {actions && <div className="admin-page-actions">{actions}</div>}
+          </header>
           {children}
         </main>
       </div>

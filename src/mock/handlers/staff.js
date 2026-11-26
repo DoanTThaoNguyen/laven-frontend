@@ -265,10 +265,30 @@ export async function saveProduct(data) {
   };
   let p;
   if (data.productId) { p = byId.product(data.productId); Object.assign(p, fields); }
-  else { p = { productId: genId('PRO'), ...fields, status: true, stopSellingReason: null }; db.products.push(p); }
+  else {
+    const status = data.status !== false;
+    const reason = data.stopSellingReason?.trim();
+    if (!status && !reason) fail(400, 'Ngừng bán phải ghi lý do');
+    p = { productId: genId('PRO'), ...fields, status, stopSellingReason: status ? null : reason };
+    db.products.push(p);
+  }
   save();
   return productView(p);
 }
+export async function patchProduct(id, changes) {
+  staff();
+  const p = byId.product(id);
+  if (!p) fail(404, 'Không tìm thấy sản phẩm');
+  const updatesStatus = 'status' in changes || 'stopSellingReason' in changes;
+  const status = changes.status ?? p.status;
+  const reason = ('stopSellingReason' in changes ? changes.stopSellingReason : p.stopSellingReason)?.trim();
+  if (updatesStatus && !status && !reason) fail(400, 'Ngừng bán phải ghi lý do');
+  await saveProduct({ ...p, ...changes, productId: id });
+  if (updatesStatus) Object.assign(p, { status, stopSellingReason: status ? null : reason });
+  save();
+  return productView(p);
+}
+
 export async function setProductStatus(id, status, reason) {
   staff();
   const p = byId.product(id);
@@ -343,6 +363,23 @@ export async function setProductCover(id, imageId) {
   save();
 }
 
+export async function clearProductCover(id) {
+  staff();
+  const product = byId.product(id);
+  if (!product) fail(404, 'Không tìm thấy sản phẩm');
+  product.coverImageId = null;
+  save();
+}
+
+export async function replaceProductImage(imageId, imageUrl) {
+  staff();
+  const image = db.productImages.find((row) => row.productImageId === imageId);
+  if (!image) fail(404, 'Không tìm thấy ảnh sản phẩm');
+  image.imageUrl = imageUrl;
+  save();
+  return image;
+}
+
 export async function deleteProductImage(imageId) {
   staff();
   const index = db.productImages.findIndex((image) => image.productImageId === imageId);
@@ -393,17 +430,86 @@ export async function createColor(colorId, name) {
 
 /** /api/staff/categories */
 export async function listCategoriesAdmin() { staff(); return [...db.categories]; }
+export async function listCategoryProductPage(categoryId, { brand = '', status = 'all', page = 0 } = {}) {
+  staff();
+  const category = byId.category(categoryId);
+  if (!category) fail(404, 'Không tìm thấy loại sản phẩm');
+  const catalog = db.products.filter((product) => product.categoryId === categoryId);
+  const normalizeBrand = (name) => name?.trim().toLocaleLowerCase('vi') ?? '';
+  const brands = new Map();
+  const counts = { all: 0, selling: 0, stopped: 0, draft: 0 };
+  const matching = [];
+  for (const product of catalog) {
+    const key = normalizeBrand(product.brand);
+    if (key && !brands.has(key)) brands.set(key, product.brand.trim());
+    if (brand && key !== brand) continue;
+    const state = product.expectedImageCount != null ? 'draft'
+      : product.status && category.status ? 'selling' : 'stopped';
+    counts.all += 1;
+    counts[state] += 1;
+    if (status === 'all' || status === state) matching.push(product);
+  }
+  matching.sort((a, b) => a.productName.localeCompare(b.productName, 'vi') || a.productId.localeCompare(b.productId));
+  const start = Number(page) * 10;
+  return {
+    total: catalog.length,
+    counts,
+    brands: [...brands].map(([key, label]) => ({ key, label })).sort((a, b) => a.label.localeCompare(b.label, 'vi')),
+    products: matching.slice(start, start + 10).map(({ productId, productName, brand, status, stopSellingReason, expectedImageCount }) =>
+      ({ productId, productName, brand, status, stopSellingReason, expectedImageCount })),
+    nextPage: start + 10 < matching.length ? Number(page) + 1 : null,
+  };
+}
+
+export async function updateCategoryProductStatuses(categoryId, payload) {
+  staff();
+  const category = byId.category(categoryId);
+  if (!category) fail(404, 'Không tìm thấy loại sản phẩm');
+  if (payload.status && !category.status) fail(400, 'Loại sản phẩm đang ngừng kinh doanh');
+  const reason = payload.reason?.trim();
+  if (!payload.status && !reason) fail(400, 'Vui lòng nhập lý do ngừng bán');
+  const ids = new Set(payload.productIds ?? []);
+  const excluded = new Set(payload.excludedProductIds ?? []);
+  const matching = db.products.filter((product) => {
+    if (product.categoryId !== categoryId || product.expectedImageCount != null) return false;
+    if (!payload.allMatching) return ids.has(product.productId);
+    if (payload.brand && product.brand?.trim().toLocaleLowerCase('vi') !== payload.brand) return false;
+    const state = product.status && category.status ? 'selling' : 'stopped';
+    return payload.filterStatus === 'all' || payload.filterStatus === state;
+  });
+  const selected = payload.allMatching ? matching.filter(({ productId }) => !excluded.has(productId)) : matching;
+  if (!selected.length || (payload.allMatching && matching.length - selected.length !== excluded.size)
+      || selected.length !== (payload.allMatching ? payload.expectedCount : ids.size)) {
+    fail(409, 'Kết quả lọc đã thay đổi. Hãy tải lại danh sách rồi chọn lại');
+  }
+  let updated = 0;
+  for (const product of selected) {
+    if (product.status === payload.status) continue;
+    product.status = payload.status;
+    product.stopSellingReason = payload.status ? null : reason;
+    updated += 1;
+  }
+  save();
+  return { updated };
+}
+
 export async function saveCategory(c) {
   staff();
   if (!c.categoryName?.trim()) fail(400, 'Tên loại không được rỗng');
   if (db.categories.some((x) => x.categoryName.toLowerCase() === c.categoryName.trim().toLowerCase() && x.categoryId !== c.categoryId)) fail(409, 'Tên loại sản phẩm đã tồn tại');
   if (!(Number(c.packagingCost) >= 0)) fail(400, 'Chi phí đóng gói không hợp lệ');
-  if (c.categoryId) Object.assign(byId.category(c.categoryId), { categoryName: c.categoryName.trim(), description: c.description, packagingCost: Number(c.packagingCost), status: c.status });
-  else {
-    const max = Math.max(...db.categories.map((x) => Number(x.categoryId.slice(3))));
-    db.categories.push({ categoryId: 'CAT' + String(max + 1).padStart(3, '0'), categoryName: c.categoryName.trim(), description: c.description, packagingCost: Number(c.packagingCost), status: true });
+  const fields = { categoryName: c.categoryName.trim(), description: c.description, packagingCost: Number(c.packagingCost) };
+  let category = c.categoryId ? byId.category(c.categoryId) : null;
+  if (c.categoryId && !category) fail(404, 'Không tìm thấy loại sản phẩm');
+  if (category) {
+    Object.assign(category, fields, { status: c.status ?? category.status });
+  } else {
+    const max = Math.max(0, ...db.categories.map((x) => Number(x.categoryId.slice(3))));
+    category = { categoryId: 'CAT' + String(max + 1).padStart(3, '0'), ...fields, status: true };
+    db.categories.push(category);
   }
   save();
+  return category;
 }
 /** /api/staff/ship-costs */
 export async function listShipCostsAdmin() { staff(); return [...db.shipCosts].sort((a, b) => a.city.localeCompare(b.city, 'vi')); }

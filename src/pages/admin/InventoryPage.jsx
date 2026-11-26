@@ -216,7 +216,13 @@ export default function InventoryPanel({ productId: pid, onProductChanged }) {
     const key = variantId + colorId;
     if (savingStock) return;
     setSavingStock(key);
-    try { await setStock(variantId, colorId, edits[key], currentStock); toast.success('Đã cập nhật tồn kho'); setEdits((rows) => ({ ...rows, [key]: undefined })); await Promise.all([prod.reload(), onProductChanged()]); }
+    const submitted = edits[key];
+    try {
+      await setStock(variantId, colorId, submitted, currentStock);
+      await Promise.all([prod.refresh(), onProductChanged()]);
+      setEdits((rows) => rows[key] === submitted ? { ...rows, [key]: undefined } : rows);
+      toast.success('Đã cập nhật tồn kho');
+    }
     catch (e) { toast.error(e.message); }
     finally { setSavingStock(null); }
   }
@@ -269,7 +275,7 @@ export default function InventoryPanel({ productId: pid, onProductChanged }) {
                   </div>
                 </div>
                 <div className="table-wrap"><table className="table">
-                  <thead><tr><th>Màu</th><th>Tồn kho</th><th>Ảnh</th></tr></thead>
+                  <thead><tr><th>Màu</th><th>Tồn kho</th><th>Trạng thái</th><th>Ảnh</th></tr></thead>
                   <tbody>
                     {v.colors.map((c) => {
                       const key = v.variantId + c.colorId;
@@ -284,13 +290,16 @@ export default function InventoryPanel({ productId: pid, onProductChanged }) {
                               <button type="button" className="btn btn-primary btn-sm inventory-row-button" disabled={!!savingStock || val === undefined || val === '' || Number(val) === c.stock} onClick={() => saveStock(v.variantId, c.colorId, c.stock)}>Lưu</button>
                             </div>
                           </td>
+                          <td>{c.stock === 0 ? <Badge tone="danger">Đã hết</Badge>
+                            : c.stock <= 5 ? <Badge tone="warning">Sắp hết</Badge>
+                              : <Badge tone="success">Còn hàng</Badge>}</td>
                           <td><VariantPhotoAction productId={p.productId} variantId={v.variantId} color={c}
                             fallbackUrl={images.find((image) => image.variantId === v.variantId && image.colorId === c.colorId)?.imageUrl}
-                            onSaved={async () => { await prod.reload(); toast.success('Đã cập nhật hình biến thể'); }} /></td>
+                            onSaved={async () => { await prod.refresh(); toast.success('Đã cập nhật hình biến thể'); }} /></td>
                         </tr>
                       );
                     })}
-                    {!v.colors.length && <tr><td colSpan={3} className="muted small center">Chưa có màu nào</td></tr>}
+                    {!v.colors.length && <tr><td colSpan={4} className="muted small center">Chưa có màu nào</td></tr>}
                   </tbody>
                 </table></div>
               </div>

@@ -11,6 +11,64 @@ const day = (s) => (s ? String(s).slice(0, 10) : '');
 const inRange = (s, from, to) => !!s && day(s) >= from && day(s) <= to;
 const ymd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
+export function getDashboardSales({ period = 'MONTH' } = {}) {
+  staff();
+  const to = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Ho_Chi_Minh' }).format(new Date());
+  const from = period === 'MONTH' ? to.slice(0, 7) + '-01'
+    : ymd(addDays(new Date(to + 'T00:00:00'), period === 'DAYS_7' ? -6 : -29));
+  const orders = db.orders.filter((order) => ['COMPLETED', 'RETURNED'].includes(order.orderStatus)
+    && inRange(order.finalizedAt, from, to));
+  const products = new Map();
+  const categories = new Map();
+  let netRevenue = 0;
+  for (const order of orders) {
+    const record = db.returnRecords.find((r) => r.orderId === order.orderId);
+    const returned = countedReturn(record);
+    const refund = returned ? record.refundAmount ?? 0 : 0;
+    netRevenue += order.totalAmount - refund;
+    const retained = new Map();
+    for (const line of detailsOf([order.orderId])) {
+      const quantity = returned ? (record.returnReason === 'NOT_RECEIVED' ? line.quantity
+        : returnedQty(order.orderId, line.variantId, line.colorId)) : 0;
+      const kept = Math.max(0, line.quantity - quantity);
+      const product = byId.product(byId.variant(line.variantId)?.productId);
+      const category = product && byId.category(product.categoryId);
+      if (!kept || !category) continue;
+      const { productId, productName } = product;
+      const { categoryId, categoryName } = category;
+      if (!products.has(productId)) {
+        const pictures = db.productImages.filter((image) => image.productId === productId);
+        const cover = pictures.find((image) => image.productImageId === product.coverImageId) ?? pictures[0];
+        products.set(productId, { productId, productName, categoryName, imageUrl: cover?.imageUrl, netQuantity: 0 });
+      }
+      products.get(productId).netQuantity += kept;
+      const gross = (retained.get(categoryId)?.gross ?? 0) + kept * line.unitPrice;
+      retained.set(categoryId, { categoryId, categoryName, gross });
+    }
+    const gross = sum([...retained.values()], (category) => category.gross);
+    if (!gross) continue;
+    const merchandise = Math.max(0, order.productTotal - (order.orderDiscount ?? 0) - refund);
+    let cumulative = 0;
+    let allocated = 0;
+    for (const categoryId of [...retained.keys()].sort()) {
+      const { categoryName, gross: categoryGross } = retained.get(categoryId);
+      cumulative += categoryGross;
+      const through = Math.floor(merchandise * cumulative / gross);
+      categories.set(categoryId, { categoryId, categoryName, netRevenue: (categories.get(categoryId)?.netRevenue ?? 0) + through - allocated });
+      allocated = through;
+    }
+  }
+  return {
+    from, to, netRevenue, orderCount: orders.length,
+    averageOrderValue: orders.length ? Math.round(netRevenue / orders.length) : null,
+    bestSellers: [...products.values()].sort((a, b) => b.netQuantity - a.netQuantity
+      || a.productName.localeCompare(b.productName, 'vi', { sensitivity: 'accent' })
+      || a.productId.localeCompare(b.productId)).slice(0, 5),
+    categories: [...categories.values()].filter((category) => category.netRevenue > 0)
+      .sort((a, b) => b.netRevenue - a.netRevenue || a.categoryId.localeCompare(b.categoryId)),
+  };
+}
+
 /** Mặc định: 6 tháng gần nhất */
 function range(q = {}) {
   const now = new Date();
@@ -35,6 +93,46 @@ function returnedQty(orderId, variantId, colorId) {
 function detailsOf(orderIds) {
   const set = new Set(orderIds);
   return db.orderDetails.filter((d) => set.has(d.orderId));
+}
+
+function estimateProfit(orders, revenue) {
+  if (!orders.length) return null;
+  let profit = revenue;
+  for (const order of orders) {
+    const lines = detailsOf([order.orderId]);
+    if (!lines.length || !Number.isFinite(order.shippingFee)) return null;
+    const record = db.returnRecords.find((r) => r.orderId === order.orderId
+      && r.returnType === 'CUSTOMER_RETURN' && r.status === 'RECEIVED');
+    const returnFee = record ? record.returnShippingCost : 0;
+    if (!Number.isFinite(returnFee)) return null;
+    profit -= order.shippingFee + returnFee;
+
+    for (const line of lines) {
+      const variant = byId.variant(line.variantId);
+      const product = byId.product(variant?.productId);
+      const cost = variant?.originalPrice ?? product?.originalPrice;
+      const packaging = byId.category(product?.categoryId)?.packagingCost;
+      if (![line.quantity, cost, packaging].every(Number.isFinite)) return null;
+      const returned = record && db.returnItems.find((item) => item.orderId === order.orderId
+        && item.variantId === line.variantId && item.colorId === line.colorId);
+
+      let recovered = 0;
+      if (returned && record.returnReason === 'WRONG_ITEM') {
+        recovered = returned.quantity;
+        const damaged = returned.damagedQuantity ?? 0;
+        if (damaged > 0) {
+          const wrongVariant = byId.variant(returned.receivedVariantId);
+          const wrongCost = wrongVariant?.originalPrice ?? byId.product(wrongVariant?.productId)?.originalPrice;
+          if (!Number.isFinite(wrongCost)) return null;
+          profit -= damaged * wrongCost;
+        }
+      } else if (returned && !['MANUFACTURER_DEFECT', 'NOT_RECEIVED'].includes(record.returnReason)) {
+        recovered = returned.quantity - (returned.damagedQuantity ?? 0);
+      }
+      profit -= (line.quantity * packaging) + (Math.max(0, line.quantity - recovered) * cost);
+    }
+  }
+  return profit;
 }
 function productInfo(productId) {
   const p = byId.product(productId);
@@ -91,7 +189,8 @@ export async function getDashboard() {
   const yesterday = ymd(addDays(new Date(`${today}T00:00:00`), -1));
   const todayAmount = sum(todayOrders, (order) => order.totalAmount);
   const yesterdayAmount = sum(active.filter((order) => day(order.createdAt) === yesterday), (order) => order.totalAmount);
-  const finalizedMonth = db.orders.filter((o) => day(o.finalizedAt).startsWith(month));
+  const finalizedMonth = db.orders.filter((o) => day(o.finalizedAt).startsWith(month)
+    && ['COMPLETED', 'RETURNED'].includes(o.orderStatus));
 
   const now = new Date();
   const revenue = [];
@@ -113,6 +212,7 @@ export async function getDashboard() {
     })
     .sort((a, b) => a.s.stock - b.s.stock);
 
+  const monthRevenue = sum(finalizedMonth, (o) => o.totalAmount - refundDone(o));
   return {
     todo: {
       pending: db.orders.filter((o) => o.orderStatus === 'PENDING').length,
@@ -123,7 +223,8 @@ export async function getDashboard() {
       returnInTransit: db.returnRecords.filter((r) => r.status === 'IN_TRANSIT').length,
     },
     today: { orders: todayOrders.length, amount: todayAmount, customers: todayCustomers.length, revenueDelta: todayAmount - yesterdayAmount },
-    month: { revenue: sum(finalizedMonth, (o) => o.totalAmount - refundDone(o)), orders: finalizedMonth.length },
+    month: { revenue: monthRevenue, orders: finalizedMonth.length,
+      estimatedProfit: estimateProfit(finalizedMonth, monthRevenue) },
     provisional: sum(db.orders.filter((o) => o.orderStatus === 'COMPLETED' && !o.finalizedAt), (o) => o.totalAmount),
     revenue,
     byStatus,

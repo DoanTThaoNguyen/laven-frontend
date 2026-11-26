@@ -19,7 +19,7 @@ export function AdminProductsPage({ query }) {
   const initialSelection = useRef(selectedId);
   useEffect(() => { setKw(keyword); }, [keyword]);
   const set = (p, options) => navigate('/admin/products' + buildQuery({ ...f, keyword: kw.trim(), product: selectedId, ...p }), options);
-  const { data, loading, error, reload } = useAsync(() => listProductsAdmin(f), [JSON.stringify(f)]);
+  const { data, loading, error, refresh } = useAsync(() => listProductsAdmin(f), [JSON.stringify(f)]);
   const cats = useAsync(() => listCategoriesAdmin(), []);
   const term = kw.trim().toLocaleLowerCase('vi');
   const matches = (data ?? []).filter((product) => !term
@@ -69,7 +69,7 @@ export function AdminProductsPage({ query }) {
           </div>
         )}
       </section>
-      {selectedId ? <InventoryPanel key={selectedId} productId={selectedId} onProductChanged={reload} />
+      {selectedId ? <InventoryPanel key={selectedId} productId={selectedId} onProductChanged={refresh} />
         : <div className="card"><Empty icon="layers" title="Chọn một sản phẩm">Xem biến thể và cập nhật tồn kho theo kích thước–màu.</Empty></div>}
       </div>
     </AdminLayout>

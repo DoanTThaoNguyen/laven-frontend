@@ -61,7 +61,7 @@ export default function AdminLayout({ title, actions, children, chatUnread }) {
       </aside>
       <div className="admin-main">
         <div className={`admin-top${path === '/admin' ? ' admin-top-dashboard' : ''}`}>
-          {path === '/admin' && <span className="admin-welcome">chào bạn đến với LAVEN!</span>}
+          {path === '/admin' && <span className="admin-welcome">LAVEN xin chào!</span>}
           <div className="admin-top-account">
           {path === '/admin' && (
             <Link to="/admin/chat" className="btn btn-ghost btn-icon admin-alert-bell"

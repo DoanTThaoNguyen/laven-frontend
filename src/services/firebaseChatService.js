@@ -1,8 +1,8 @@
 import { deleteApp, initializeApp } from 'firebase/app';
 import { inMemoryPersistence, initializeAuth, signInWithCustomToken } from 'firebase/auth';
-import { endBefore, getDatabase, limitToLast, onValue, orderByKey, push, query, ref, runTransaction, set } from 'firebase/database';
+import { endBefore, get, getDatabase, limitToLast, onValue, orderByKey, push, query, ref, runTransaction, set } from 'firebase/database';
 import http from '../api/http.js';
-import { guiLucNow, parseGuiLuc } from './chatService.js';
+import { guiLucNow } from './chatService.js';
 
 let connectionId = 0;
 
@@ -13,7 +13,7 @@ function messagesFrom(value) {
     const message = { id, nguoiGuiId: senderId ?? nguoiGuiId, senderRole, noiDung: content ?? noiDung, guiLuc: sentAt ?? guiLuc };
     return typeof message.nguoiGuiId === 'string' && typeof message.noiDung === 'string' && typeof message.guiLuc === 'string'
       ? [message] : [];
-  }).sort((a, b) => parseGuiLuc(a.guiLuc) - parseGuiLuc(b.guiLuc) || a.id.localeCompare(b.id));
+  }).sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 }
 
 export async function connectFirebaseChat(userId) {
@@ -33,6 +33,19 @@ export async function connectFirebaseChat(userId) {
     const database = getDatabase(app);
     const customers = new Map((session.customers ?? []).map((customer) => [customer.userId, customer]));
     const messagesRef = (customerId) => ref(database, `chats/${customerId}/messages`);
+    let pendingKeys;
+    function getConversationKeys() {
+      pendingKeys ??= user.getIdToken().then(async (token) => {
+        const url = new URL(session.firebaseConfig.databaseURL);
+        url.pathname = '/chats.json';
+        url.searchParams.set('shallow', 'true');
+        url.searchParams.set('auth', token);
+        const response = await fetch(url, { cache: 'no-store', signal: AbortSignal.timeout(10000) });
+        if (!response.ok) throw new Error('Không tải được danh sách hội thoại.');
+        return Object.keys((await response.json()) ?? {}).sort();
+      }).finally(() => { pendingKeys = undefined; });
+      return pendingKeys;
+    }
     const cursorsPath = `chatReadCursors/${userId}`;
     const staffCursorsPath = 'chatStaffReadCursors';
     const cursorRef = (customerId) => ref(database, `${cursorsPath}/${customerId}`);
@@ -62,8 +75,14 @@ export async function connectFirebaseChat(userId) {
     }
 
     return {
-      subscribeMessages(customerId, callback, onError) {
-        return onValue(messagesRef(customerId), (snapshot) => callback(messagesFrom(snapshot.val())), onError);
+      subscribeMessages(customerId, callback, onError, { limit } = {}) {
+        const source = messagesRef(customerId);
+        return onValue(limit ? query(source, orderByKey(), limitToLast(limit)) : source,
+          (snapshot) => callback(messagesFrom(snapshot.val())), onError);
+      },
+      async loadOlderMessages(customerId, before, limit) {
+        const snapshot = await get(query(messagesRef(customerId), orderByKey(), endBefore(before), limitToLast(limit)));
+        return messagesFrom(snapshot.val());
       },
       subscribeReadCursor(customerId, callback, onError) {
         let remoteCursor;
@@ -85,40 +104,70 @@ export async function connectFirebaseChat(userId) {
       },
       advanceReadCursor: advanceCursor,
       subscribeConversations(callback, onError, { before, includeCustomers = true } = {}) {
-        let chats;
+        let ids;
         let cursors;
         let active = true;
+        let refreshing = false;
         const requested = new Set();
+        const previews = new Map();
+        const subscriptions = new Map();
         const emit = () => {
-          if (!active || !chats || !cursors) return;
-          const conversations = chats.flatMap(([customerId, chat]) => {
-            const messages = messagesFrom(chat?.messages);
-            const last = messages.at(-1);
+          if (!active || !ids || !cursors || ids.some((id) => !previews.has(id))) return;
+          const conversations = ids.flatMap((customerId) => {
+            const last = previews.get(customerId);
             if (!last) return [];
             const readThrough = cursors[customerId] ?? '';
-            const unread = messages.filter((message) => message.nguoiGuiId === customerId && message.id > readThrough).length;
+            const unread = Number(last.nguoiGuiId === customerId && last.id > readThrough);
             return [{ customerId, customer: customers.get(customerId), last, unread }];
           });
-          callback(conversations, chats.length === 10 ? chats[0][0] : null);
+          callback(conversations, ids.length === 10 ? ids[0] : null);
         };
-        const constraints = before ? [orderByKey(), endBefore(before), limitToLast(10)] : [orderByKey(), limitToLast(10)];
-        const stopChats = onValue(query(ref(database, 'chats'), ...constraints), (snapshot) => {
-          chats = [];
-          snapshot.forEach((child) => { chats.push([child.key, child.val()]); });
-          emit();
-          const ids = includeCustomers ? chats.map(([id]) => id).filter((id) => !customers.has(id) && !requested.has(id)) : [];
-          if (!ids.length) return;
-          ids.forEach((id) => requested.add(id));
-          http.get('/api/chat/customers', { params: { ids: ids.join(',') } }).then((rows) => {
+        const refresh = async () => {
+          if (!active || refreshing) return;
+          refreshing = true;
+          try {
+            const keys = await getConversationKeys();
+            if (!active) return;
+            ids = keys.filter((id) => !before || id < before).slice(-10);
+            for (const [id, stop] of subscriptions) {
+              if (ids.includes(id)) continue;
+              stop();
+              subscriptions.delete(id);
+              previews.delete(id);
+            }
+            for (const id of ids) {
+              if (subscriptions.has(id)) continue;
+              const preview = query(messagesRef(id), orderByKey(), limitToLast(1));
+              subscriptions.set(id, onValue(preview, (snapshot) => {
+                previews.set(id, messagesFrom(snapshot.val()).at(-1));
+                emit();
+              }, onError));
+            }
+            emit();
+            const missing = includeCustomers ? ids.filter((id) => !customers.has(id) && !requested.has(id)) : [];
+            if (!missing.length) return;
+            missing.forEach((id) => requested.add(id));
+            const rows = await http.get('/api/chat/customers', { params: { ids: missing.join(',') } });
             rows.forEach((customer) => customers.set(customer.userId, customer));
             emit();
-          }).catch((error) => { if (active) onError?.(error); });
-        }, onError);
+          } catch (error) {
+            if (active) onError?.(error);
+          } finally {
+            refreshing = false;
+          }
+        };
+        void refresh();
+        const timer = setInterval(refresh, 15000);
         const stopCursors = onValue(ref(database, staffCursorsPath), (snapshot) => {
           cursors = snapshot.val() ?? {};
           emit();
         }, onError);
-        return () => { active = false; stopChats(); stopCursors(); };
+        return () => {
+          active = false;
+          clearInterval(timer);
+          subscriptions.forEach((stop) => stop());
+          stopCursors();
+        };
       },
       async sendMessage(customerId, content) {
         const text = content.trim();

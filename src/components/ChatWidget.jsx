@@ -1,5 +1,5 @@
 // [TV1] Bong bóng chat cho khách hàng (góc phải dưới) – giao diện theo demo chat của nhóm.
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Icon } from './Icon.jsx';
 import { useAuth } from '../store/hooks.js';
@@ -9,11 +9,24 @@ import { navigate } from '../router.jsx';
 
 const senderLabels = { CUSTOMER: 'Khách hàng', STAFF: 'Nhân viên', ADMIN: 'Quản trị viên' };
 
-export function MessageList({ messages, meId, customerId, customerName, staffView = false, empty }) {
+export function MessageList({ messages, meId, customerId, customerName, staffView = false, empty, historyControls }) {
   const ref = useRef(null);
-  useEffect(() => { ref.current?.scrollTo(0, ref.current.scrollHeight); }, [messages.length]);
+  const lastLayout = useRef(null);
+  const firstId = messages[0]?.id;
+  const lastId = messages.at(-1)?.id;
+  useLayoutEffect(() => {
+    const body = ref.current;
+    const previous = lastLayout.current;
+    if (staffView && previous?.firstId && firstId < previous.firstId) {
+      body.scrollTop += body.scrollHeight - previous.height;
+    } else if (!previous || lastId !== previous.lastId) {
+      body.scrollTop = body.scrollHeight;
+    }
+    lastLayout.current = { firstId, lastId, height: body.scrollHeight };
+  });
   return (
     <div className="chat-body" ref={ref}>
+      {historyControls}
       {messages.length === 0 && <div className="center muted small" style={{ margin: 'auto' }}>{empty}</div>}
       {messages.map((m) => {
         const fromCustomer = m.nguoiGuiId === customerId;

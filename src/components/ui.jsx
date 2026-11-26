@@ -36,7 +36,7 @@ export function useAsync(fn, deps = [], refreshMs = 0) {
       window.removeEventListener('focus', refresh);
     };
   }, [run, refreshMs]);
-  return { ...state, reload: useCallback(() => run(), [run]) };
+  return { ...state, reload: useCallback(() => run(), [run]), refresh: useCallback(() => run(true), [run]) };
 }
 
 export function Spinner() { return <div className="spinner" />; }

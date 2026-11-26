@@ -117,6 +117,7 @@ export const routes = [
   ['POST', '/api/staff/customers/:id/lock', ({ params, body }) => staff.lockUser(params.id, body.reason)],
   ['POST', '/api/staff/customers/:id/unlock', ({ params }) => staff.unlockUser(params.id)],
   ['GET', '/api/staff/dashboard', () => stats.getDashboard()],
+  ['GET', '/api/staff/dashboard/sales', ({ query }) => stats.getDashboardSales(query)],
   ['GET', '/api/staff/statistics', ({ query }) => stats.getStatistics(query)],
 
   // ---------- Admin ----------

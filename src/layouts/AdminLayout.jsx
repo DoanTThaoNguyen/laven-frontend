@@ -23,6 +23,7 @@ const MENU = [
   { grp: 'Quản trị', admin: true },
   { to: '/admin/staffs', icon: 'briefcase', label: 'Nhân viên', admin: true },
   { to: '/admin/compensation', icon: 'gift', label: 'KM bồi thường', admin: true },
+  { to: '/admin/airlines', icon: 'bag', label: 'Hãng bay & hành lý', admin: true },
 ];
 
 export default function AdminLayout({ title, actions, children, chatUnread }) {

@@ -1,77 +1,59 @@
-// [TV3] Đơn hàng của khách: UC09–UC13 (đặt hàng, thanh toán, hủy, trả hàng)
-import http, { USE_MOCK } from '../api/http.js';
+// Đơn hàng của khách: UC09–UC13 (đặt hàng, thanh toán, hủy, trả hàng)
+// Endpoint: /api/customer/orders/... (OrderController, ReturnController)
+import http from '../api/http.js';
+import { toDetails } from '../utils/order.js';
 
 const ordersPath = '/api/customer/orders';
 const orderPath = (id) => ordersPath + '/' + encodeURIComponent(id);
 
-function promotionFields({ orderCode, shippingCode }) {
-  return { orderPromotionCode: orderCode || null, shippingPromotionCode: shippingCode || null };
+const promotionCodes = ({ orderCode, shippingCode }) => ({
+  orderPromotionCode: orderCode || null,
+  shippingPromotionCode: shippingCode || null,
+});
+
+/** body: { items, receiverCity, paymentMethod, orderCode, shippingCode } */
+export function previewOrder({ items, receiverCity, paymentMethod, ...codes }) {
+  return http.post(ordersPath + '/preview', { items, receiverCity, paymentMethod, ...promotionCodes(codes) });
 }
 
-export function previewOrder(body) {
-  const { items, receiverCity, paymentMethod } = body;
-  return http.post(ordersPath + '/preview', USE_MOCK ? body : { items, receiverCity, paymentMethod, ...promotionFields(body) });
+/** body: { items, receiver: {receiverName, receiverPhone, receiverAddressLine, receiverWard, receiverCity}, note, paymentMethod, orderCode, shippingCode } */
+export function createOrder({ items, receiver, note, paymentMethod, ...codes }) {
+  return http.post(ordersPath, { items, ...receiver, note: note || null, paymentMethod, ...promotionCodes(codes) });
 }
 
-export function createOrder(body) {
-  const { items, receiver, note, paymentMethod } = body;
-  return http.post(ordersPath, USE_MOCK ? body : { items, ...receiver, note, paymentMethod, ...promotionFields(body) });
-}
-
-export async function getMyOrders({ status, page = 0, size = 10 } = {}) {
-  const response = await http.get(ordersPath, { params: { orderStatus: status || undefined, page, size } });
-  if (!Array.isArray(response)) return response;
-  const matching = status ? response.filter((order) => order.orderStatus === status) : response;
-  return { content: matching.slice(page * size, (page + 1) * size), totalElements: matching.length, totalPages: Math.ceil(matching.length / size) };
-}
+/** Trả Page: { content, totalElements, totalPages } */
+export const getMyOrders = ({ status, page = 0, size = 10 } = {}) =>
+  http.get(ordersPath, { params: { orderStatus: status || undefined, page, size } });
 
 export async function getMyOrder(id) {
   const order = await http.get(orderPath(id));
-  if (Array.isArray(order.details)) return order;
-  return {
-    ...order,
-    details: (order.items ?? []).map((item) => ({
-      ...item, key: `${item.variantId}|${item.colorId}`,
-      product: { productId: item.productId, displayName: item.productDisplayName ?? item.productName, imageUrl: item.imageUrl },
-      variant: { size: item.variantSize ?? item.size },
-      color: { name: item.colorName },
-    })),
-  };
+  return { ...order, details: toDetails(order.items) };
 }
 
-export const cancelOrder = (id, reason) => USE_MOCK
-  ? http.post(orderPath(id) + '/cancel', { reason })
-  : http.post(orderPath(id) + '/cancel', null, { params: { reason } });
+export const cancelOrder = (id, reason) => http.post(orderPath(id) + '/cancel', null, { params: { reason } });
 
+// Trang VietQR (TV1) đọc các tên bankId, accountNo, content, qrUrl
 export async function getPaymentQr(id) {
   const qr = await http.get(orderPath(id) + '/payment-qr');
-  return {
-    ...qr, bankId: qr.bankName ?? qr.bankId, accountNo: qr.bankAccount ?? qr.accountNo,
-    content: qr.transferContent ?? qr.content, qrUrl: qr.qrCodeUrl ?? qr.qrUrl,
-  };
+  return { ...qr, bankId: qr.bankName, accountNo: qr.bankAccount, content: qr.transferContent, qrUrl: qr.qrCodeUrl };
 }
 export const notifyPayment = (id) => http.post(orderPath(id) + '/payment-notify');
 
-/** Yêu cầu trả hàng – gửi multipart vì có video/ảnh */
+/** Yêu cầu trả hàng – multipart vì có video/ảnh. quantities: { 'variantId|colorId': số lượng } */
 export function createReturn(id, data) {
   const form = new FormData();
-  form.append('returnReason', data.returnReason || '');
-  form.append('note', data.note || '');
-  if (USE_MOCK) {
-    form.append('quantities', JSON.stringify(data.quantities || {}));
-  } else {
-    const items = Object.entries(data.quantities ?? {}).filter(([, quantity]) => quantity > 0);
-    items.forEach(([key, quantity], index) => {
-      const [variantId, colorId] = key.split('|');
-      form.append(`items[${index}].variantId`, variantId);
-      form.append(`items[${index}].colorId`, colorId);
-      form.append(`items[${index}].quantity`, quantity);
-    });
-  }
-  form.append('refundBankName', data.refundBankName || '');
-  form.append('refundAccountNumber', data.refundAccountNumber || '');
-  form.append('refundAccountName', data.refundAccountName || '');
-  if (data.video?.size > 0) form.append(USE_MOCK ? 'video' : 'videos', data.video);
-  (data.images || []).forEach((f) => form.append('images', f));
+  form.append('returnReason', data.returnReason);
+  if (data.note) form.append('note', data.note);
+  Object.entries(data.quantities ?? {}).filter(([, quantity]) => quantity > 0).forEach(([key, quantity], index) => {
+    const [variantId, colorId] = key.split('|');
+    form.append(`items[${index}].variantId`, variantId);
+    form.append(`items[${index}].colorId`, colorId);
+    form.append(`items[${index}].quantity`, quantity);
+  });
+  ['refundBankName', 'refundAccountNumber', 'refundAccountName'].forEach((name) => {
+    if (data[name]) form.append(name, data[name]);
+  });
+  if (data.video?.size > 0) form.append('videos', data.video);
+  (data.images ?? []).forEach((file) => form.append('images', file));
   return http.post(orderPath(id) + '/return', form);
 }

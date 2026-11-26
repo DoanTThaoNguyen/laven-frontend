@@ -579,9 +579,22 @@ a.order-item-preview:hover strong { color: var(--navy-700); text-decoration: und
   .admin-chat-layout .chat-console .card-header { padding: 8px 12px; }
 }
 .admin-report-tabs { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 16px; }
-.laven-admin .admin-record-filters { align-items: end; }
-.laven-admin .admin-record-filters .field { flex: 1 1 145px; min-width: 0; }
-.laven-admin .admin-record-filters .input, .laven-admin .admin-record-filters .select { width: 100%; }
+/* [TV3] Bộ lọc đơn hàng / phiếu trả: lưới cột đều, --filter-cols do từng trang đặt, nút Lọc nằm ở ô cuối */
+.laven-admin .admin-record-filters { display: grid; grid-template-columns: repeat(var(--filter-cols, 4), minmax(0, 1fr)); gap: 12px 16px; align-items: end; padding: 16px 20px; }
+.laven-admin .admin-record-filters .field { min-width: 0; margin: 0; }
+.laven-admin .admin-record-filters .input, .laven-admin .admin-record-filters .select, .laven-admin .admin-record-filters .filter-picker > button { width: 100%; height: 38px; }
+.laven-admin .filter-range { display: flex; align-items: center; gap: 4px; }
+.laven-admin .filter-range .input { flex: 1 1 0; min-width: 0; padding-inline: 6px; font-size: 13px; }
+.laven-admin .filter-range .input::-webkit-calendar-picker-indicator { margin-inline-start: 0; padding: 0; }
+.laven-admin .filter-actions { display: flex; gap: 8px; }
+.laven-admin .filter-actions .btn { flex: 1 1 0; height: 38px; justify-content: center; }
+.laven-admin .filter-picker > button { justify-content: space-between; font-weight: 500; }
+.laven-admin .filter-picker .dropdown-menu { left: 0; right: auto; width: max(100%, 320px); max-height: 360px; display: flex; flex-direction: column; }
+.laven-admin .filter-picker-list { overflow: auto; padding: 4px 0; }
+.laven-admin .filter-picker-list .checkbox { display: flex; gap: 10px; align-items: center; padding: 7px 10px; border-radius: var(--radius-sm); cursor: pointer; }
+.laven-admin .filter-picker-list .checkbox:hover { background: var(--navy-50); }
+@media (max-width: 1180px) { .laven-admin .admin-record-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 640px) { .laven-admin .admin-record-filters { grid-template-columns: minmax(0, 1fr); } }
 .return-inspection { display: grid; gap: 12px; min-width: 0; border: 1px solid var(--border); border-radius: var(--radius); padding: 14px; }
 .return-inspection legend { font-weight: 800; padding-inline: 6px; }
 .route-message { text-align: center; padding: clamp(28px, 6vw, 80px) 16px; background: white; border: 1px solid var(--border); border-radius: var(--radius-lg); }

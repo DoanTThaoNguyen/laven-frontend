@@ -74,6 +74,8 @@ const CustomerDetailPage = page('admin/CustomersAdmin.jsx', 'CustomerDetailPage'
 const ChatConsolePage = page('admin/ChatConsolePage.jsx');
 const StaffsPage = page('admin/AdminOnly.jsx', 'StaffsPage');
 const CompensationPage = page('admin/AdminOnly.jsx', 'CompensationPage');
+const AirlinesPage = page('admin/AirlinesAdmin.jsx', 'AirlinesPage');
+const AirlineDetailPage = page('admin/AirlinesAdmin.jsx', 'AirlineDetailPage');
 
 // roles: không ghi = ai cũng vào được; admin: true = trang tự bọc AdminLayout
 const STAFF = ['STAFF', 'ADMIN'];
@@ -116,6 +118,8 @@ const ROUTES = [
   { path: '/admin/chat', page: ChatConsolePage, roles: STAFF, admin: true },
   { path: '/admin/staffs', page: StaffsPage, roles: ['ADMIN'], admin: true },
   { path: '/admin/compensation', page: CompensationPage, roles: ['ADMIN'], admin: true },
+  { path: '/admin/airlines', page: AirlinesPage, roles: ['ADMIN'], admin: true },
+  { path: '/admin/airlines/:id', page: AirlineDetailPage, roles: ['ADMIN'], admin: true },
 ];
 
 function resolve(path) {

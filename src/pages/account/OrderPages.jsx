@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link, buildQuery } from '../../router.jsx';
 import { Empty, ErrorBox, OrderStatusBadge, PaymentBadge, ReasonModal, ReturnBadge, Spinner, useAsync } from '../../components/ui.jsx';
-import { CancellationInfo, OrderItemList, OrderTimeline, OrderTotals, PageLinks, ReturnSummary } from '../../components/OrderParts.jsx';
+import { CancellationInfo, OrderItemList, OrderTimeline, OrderTotals, PageLinks, PaymentWaitingNotice, ReturnSummary } from '../../components/OrderParts.jsx';
 import { cancelOrder, getMyOrder, getMyOrders } from '../../services/orderService.js';
 import { fmtDate, fmtDateTime, money, ORDER_STATUS, PAYMENT_METHOD } from '../../utils/format.js';
 import { canCancel, canRequestReturn, canViewPayment, returnDeadline } from '../../utils/order.js';
@@ -80,6 +80,7 @@ export function OrderDetailPage({ params, query }) {
               <PaymentBadge s={order.paymentStatus} />
               {order.returnRecord && <ReturnBadge s={order.returnRecord.status} />}
             </div>
+            {order.paymentMethod === 'BANK_TRANSFER' && order.orderStatus === 'PENDING' && order.paymentStatus === 'WAITING' && <PaymentWaitingNotice />}
             <OrderTimeline order={order} />
           </section>
           <section className="card">

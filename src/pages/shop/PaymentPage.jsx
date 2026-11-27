@@ -6,7 +6,8 @@ import PurchaseHeader from './PurchaseHeader.jsx';
 import { useEffect, useState } from 'react';
 import { navigate, Link } from '../../router.jsx';
 import { Icon } from '../../components/Icon.jsx';
-import { useAsync, Spinner, ErrorBox, MockQR, PaymentBadge, copyText } from '../../components/ui.jsx';
+import { useAsync, Spinner, ErrorBox, MockQR, Modal, PaymentBadge, copyText } from '../../components/ui.jsx';
+import { PaymentWaitingNotice } from '../../components/OrderParts.jsx';
 import { getMyOrder, getPaymentQr, notifyPayment } from '../../services/orderService.js';
 import { useToast } from '../../store/hooks.js';
 import { money } from '../../utils/format.js';
@@ -20,6 +21,7 @@ export default function PaymentPage({ params }) {
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
   const [checkingSince, setCheckingSince] = useState(null);
+  const [handedToStaff, setHandedToStaff] = useState(false);
   const currentOrder = order?.orderId === params.orderId ? order : null;
   const ps = currentOrder?.paymentStatus;
   const canPay = currentOrder?.orderStatus === 'PENDING'
@@ -45,7 +47,7 @@ export default function PaymentPage({ params }) {
     try {
       const result = await notifyPayment(params.orderId);
       setOrder((previous) => previous?.orderId === result.orderId ? { ...previous, paymentStatus: result.paymentStatus } : previous);
-      toast.info('Chưa nhận được giao dịch từ ngân hàng. Nhân viên sẽ kiểm tra giúp bạn.');
+      setHandedToStaff(true);
     }
     catch (e) { toast.error(e.message); } finally { setBusy(false); }
   }
@@ -101,7 +103,7 @@ export default function PaymentPage({ params }) {
               <>
                 {ps === 'FAILED' && <div className="alert alert-danger"><Icon name="alert" size={18} /> Nhân viên chưa thấy tiền về. Vui lòng kiểm tra và chuyển lại, sau đó bấm nút bên dưới.</div>}
                 {checkingSince || busy
-                  ? <div className="alert alert-info"><Icon name="clock" size={18} /> Đang chờ ngân hàng xác nhận giao dịch. Trang sẽ tự cập nhật, bạn không cần tải lại.</div>
+                  ? <div className="alert alert-info"><Icon name="clock" size={18} /> <span>Đang chờ ngân hàng xác nhận giao dịch, thường dưới 1 phút. Trang sẽ tự cập nhật, bạn không cần tải lại. Quá 2 phút chưa có kết quả, đơn sẽ được chuyển cho nhân viên kiểm tra.</span></div>
                   : <button className="btn btn-success btn-lg" onClick={() => setCheckingSince(Date.now())}><Icon name="check" size={18} /> Tôi đã chuyển khoản</button>}
               </>
             )}
@@ -109,7 +111,7 @@ export default function PaymentPage({ params }) {
         </div>}
         {!canPay && (
           <div className="card-body">
-            {ps === 'WAITING' ? <div className="alert alert-info"><Icon name="clock" size={18} /> Hệ thống chưa nhận được giao dịch từ ngân hàng. Nhân viên đang kiểm tra, đơn sẽ tự cập nhật khi có kết quả.</div>
+            {ps === 'WAITING' ? <PaymentWaitingNotice />
               : ps === 'PAID' ? <div className="alert alert-success"><Icon name="check" size={18} /> Đơn hàng đã thanh toán.</div>
               : <p className="muted mb-0">Bạn có thể xem trạng thái mới nhất ở trang chi tiết đơn.</p>}
           </div>
@@ -120,6 +122,11 @@ export default function PaymentPage({ params }) {
         </div>
       </div>
       <div className="center mt-16"><button className="btn btn-ghost" onClick={() => navigate('/products')}>Tiếp tục mua sắm</button></div>
+      {handedToStaff && ps === 'WAITING' && <Modal title="Chưa nhận được xác nhận từ ngân hàng" onClose={() => setHandedToStaff(false)}
+        footer={<button className="btn btn-primary" onClick={() => setHandedToStaff(false)}>Đã hiểu</button>}>
+        <p className="mt-0">Đơn <b>{params.orderId}</b> đã được chuyển cho nhân viên kiểm tra. Khi tiền về, đơn sẽ tự cập nhật trên trang này và trong “Đơn hàng của tôi”.</p>
+        <PaymentWaitingNotice />
+      </Modal>}
     </div>
   );
 }

@@ -134,3 +134,19 @@ export function PageLinks({ data, link }) {
     </nav>
   );
 }
+
+/** Đơn chuyển khoản WAITING: ngân hàng chưa báo về (webhook lỗi / chậm), nhân viên đối soát thủ công */
+export function PaymentWaitingNotice() {
+  return <div className="alert alert-warning">
+    <Icon name="clock" size={18} />
+    <div>
+      <b>Đang chờ nhân viên xác nhận thanh toán</b>
+      <div>Hệ thống chưa nhận được giao dịch từ ngân hàng, nhân viên sẽ đối soát sao kê và cập nhật đơn trong giờ làm việc.</div>
+      <ul className="mb-0" style={{ paddingLeft: 18, marginTop: 6 }}>
+        <li>Không chuyển khoản lại để tránh trừ tiền hai lần.</li>
+        <li>Giữ ảnh chụp hoặc biên lai giao dịch để đối chiếu khi cần.</li>
+        <li>Cần hỗ trợ gấp: gọi <a className="link" href="tel:19006868">1900 6868</a> và cung cấp mã đơn.</li>
+      </ul>
+    </div>
+  </div>;
+}

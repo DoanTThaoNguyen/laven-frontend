@@ -1,10 +1,10 @@
 // [TV1] UC18 – Quản lý sản phẩm và hình ảnh (thêm, sửa, ngừng bán – không xóa).
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Link, navigate, buildQuery } from '../../router.jsx';
 import AdminLayout from '../../layouts/AdminLayout.jsx';
 import { Icon } from '../../components/Icon.jsx';
 import { useAsync, Spinner, Empty, Field, ProductImage, Badge, ErrorBox } from '../../components/ui.jsx';
-import { listProductsAdmin, getProductAdmin, saveProduct, listCategoriesAdmin,
+import { listProductsAdminPage, getProductAdmin, saveProduct, listCategoriesAdmin,
   getStaffProductImages, patchStaffProduct } from '../../services/productAdminService.js';
 import ProductImportDialog from './ProductImportDialog.jsx';
 import ProductSaleStatus from './ProductSaleStatus.jsx';
@@ -12,71 +12,150 @@ import ProductPhotoFields, { persistProductPhotos, photosHaveChanges } from './P
 import InventoryPanel from './InventoryPage.jsx';
 import { useToast } from '../../store/hooks.js';
 
+function usePagedProducts(keyword, category, status) {
+  const [state, setState] = useState({ pages: [], loading: true, error: null, moreError: null });
+  const generation = useRef(0);
+  const fetchPage = useCallback((page) => listProductsAdminPage({ keyword, category, status, page }),
+    [keyword, category, status]);
+
+  const readPages = useCallback(async (count = 1) => {
+    const request = ++generation.current;
+    setState((current) => ({ ...current, loading: true, error: null, moreError: null }));
+    try {
+      const first = await fetchPage(0);
+      if (request !== generation.current) return;
+      const pageCount = Math.min(count, Math.ceil(first.total / 10));
+      const rest = await Promise.all(Array.from({ length: Math.max(0, pageCount - 1) }, (_, i) => fetchPage(i + 1)));
+      if (request === generation.current) setState({ pages: [first, ...rest], loading: false, error: null, moreError: null });
+    } catch (error) {
+      if (request === generation.current) setState((current) => ({ ...current, loading: false, error }));
+    }
+  }, [fetchPage]);
+
+  useLayoutEffect(() => {
+    setState({ pages: [], loading: true, error: null, moreError: null });
+    const timer = setTimeout(() => { void readPages(); }, 0);
+    return () => {
+      clearTimeout(timer);
+      generation.current += 1;
+    };
+  }, [readPages]);
+
+  const nextPage = state.pages.at(-1)?.nextPage;
+  const total = state.pages[0]?.total ?? 0;
+  const products = [...new Map(state.pages.flatMap((page) => page.products).map((product) => [product.productId, product])).values()];
+
+  async function loadMore() {
+    if (state.loading || nextPage == null) return;
+    const request = ++generation.current;
+    setState((current) => ({ ...current, loading: true, moreError: null }));
+    try {
+      const page = await fetchPage(nextPage);
+      if (request === generation.current) setState((current) => ({ ...current, loading: false, pages: [...current.pages, page] }));
+    } catch (moreError) {
+      if (request === generation.current) setState((current) => ({ ...current, loading: false, moreError }));
+    }
+  }
+
+  const refreshCurrent = useRef(null);
+  useLayoutEffect(() => {
+    refreshCurrent.current = () => readPages(state.pages.length);
+    return () => { refreshCurrent.current = null; };
+  }, [readPages, state.pages.length]);
+  const refresh = useCallback(() => refreshCurrent.current?.(), []);
+
+  return { ...state, products, total, nextPage, loadMore, refresh };
+}
+
 export function AdminProductsPage({ query }) {
-  const { keyword = '', product: selectedId = '', ...f } = query;
+  const { keyword = '', product: selectedId = '', category = '', status = '' } = query;
   const [kw, setKw] = useState(keyword);
+  const [term, setTerm] = useState(keyword.trim());
   const [importOpen, setImportOpen] = useState(false);
   const listRef = useRef(null);
   const selectedRef = useRef(null);
   const initialSelection = useRef(selectedId);
   useEffect(() => { setKw(keyword); }, [keyword]);
-  const set = (p, options) => navigate('/admin/products' + buildQuery({ ...f, keyword: kw.trim(), product: selectedId, ...p }), options);
-  const { data, loading, error, refresh } = useAsync(() => listProductsAdmin(f), [JSON.stringify(f)]);
+  useEffect(() => {
+    const timer = setTimeout(() => setTerm(kw.trim()), 220);
+    return () => clearTimeout(timer);
+  }, [kw]);
+  useLayoutEffect(() => {
+    if (listRef.current) listRef.current.scrollTop = 0;
+  }, [term, category, status]);
+
+  const set = (p) => navigate('/admin/products' + buildQuery({ category, status, keyword: kw.trim(), product: selectedId, ...p }),
+    { preserveScroll: true });
+  const { products, total, loading, error, nextPage, moreError, loadMore, refresh } = usePagedProducts(term, category, status);
   const cats = useAsync(() => listCategoriesAdmin(), []);
-  const term = kw.trim().toLocaleLowerCase('vi');
-  const matches = (data ?? []).filter((product) => !term
-    || `${product.brand ?? ''} ${product.productName ?? ''}`.toLocaleLowerCase('vi').includes(term)
-    || product.productId?.toLowerCase().includes(term));
   useLayoutEffect(() => {
     const list = listRef.current;
     const selected = selectedRef.current;
     if (!initialSelection.current || initialSelection.current !== selectedId || !list || !selected) return;
     list.scrollTop += selected.getBoundingClientRect().top - list.getBoundingClientRect().top;
     initialSelection.current = '';
-  }, [data, loading, selectedId, term]);
+  }, [products, selectedId]);
+
   return (
-    <AdminLayout title="Sản phẩm" compactHeading actions={<div className="row wrap">
+    <AdminLayout title="Sản phẩm" compactHeading fitViewport actions={<div className="row wrap">
       <button type="button" className="btn btn-outline btn-sm" onClick={() => setImportOpen(true)}>Nhập nhanh sản phẩm</button>
       <Link to="/admin/products/new" className="btn btn-primary btn-sm"><Icon name="plus" size={16} /> Thêm sản phẩm</Link>
     </div>}>
       {importOpen && <ProductImportDialog categories={cats.data ?? []} onImported={refresh} onClose={() => setImportOpen(false)} />}
       <div className="product-admin-split">
-      <section className="card" aria-label="Danh sách sản phẩm">
-        <div className="toolbar">
-          <input type="search" className="input" style={{ width: 'min(100%, 300px)' }} aria-label="Tìm sản phẩm"
-            placeholder="Tên, thương hiệu hoặc mã sản phẩm" value={kw} onChange={(event) => setKw(event.target.value)} />
-          <select className="select" aria-label="Loại sản phẩm" value={f.category || ''} onChange={(e) => set({ category: e.target.value })}>
-            <option value="">Mọi loại</option>{cats.data?.map((c) => <option key={c.categoryId} value={c.categoryId}>{c.categoryName}</option>)}
-          </select>
-          <select className="select" aria-label="Trạng thái sản phẩm" value={f.status || ''} onChange={(e) => set({ status: e.target.value })}>
-            <option value="">Mọi trạng thái</option><option value="on">Đang bán</option><option value="low-stock">Cảnh báo tồn kho</option><option value="today">Ngày hôm nay</option><option value="off">Ngừng bán</option>
-          </select>
-          <span className="muted small" style={{ marginLeft: 'auto' }} role="status">{loading ? 'Đang tải sản phẩm…' : `${matches.length} sản phẩm`}</span>
-        </div>
-        {loading ? <Spinner /> : error ? <ErrorBox error={error} /> : !matches.length ? <Empty title={term ? 'Không tìm thấy sản phẩm phù hợp' : 'Không có sản phẩm'} /> : (
-          <div className="product-admin-list chat-list" ref={listRef}>
-            {matches.map((p) => (
-              <button type="button" key={p.productId} ref={p.productId === selectedId ? selectedRef : null}
-                className={`chat-list-item${p.productId === selectedId ? ' active' : ''}`} aria-pressed={p.productId === selectedId}
-                onClick={() => {
-                  initialSelection.current = '';
-                  set({ product: p.productId }, { preserveScroll: true });
-                }}>
-                <span className="thumb"><ProductImage product={p} /></span>
-                <span className="stack-sm flex-1" style={{ gap: 3 }}>
-                  <strong className="small">{p.brand} {p.productName}</strong>
-                  <span className="row wrap product-admin-meta"><span className="xs muted">{p.categoryName}</span>
-                    {f.status === 'low-stock' ? <Badge tone="warning">Cảnh báo tồn kho</Badge>
-                      : p.status ? <Badge tone="success">Đang bán</Badge> : <Badge tone="neutral">{p.expectedImageCount != null ? 'Bản nháp' : 'Ngừng bán'}</Badge>}
-                  </span>
-                </span>
-              </button>
-            ))}
+        <section className="card product-admin-catalog" aria-label="Danh sách sản phẩm">
+          <div className="toolbar">
+            <input type="search" className="input" style={{ width: 'min(100%, 300px)' }} aria-label="Tìm sản phẩm"
+              placeholder="Tên, thương hiệu hoặc mã sản phẩm" value={kw} onChange={(event) => setKw(event.target.value)} />
+            <select className="select" aria-label="Loại sản phẩm" value={category} onChange={(event) => set({ category: event.target.value })}>
+              <option value="">Mọi loại</option>{cats.data?.map((c) => <option key={c.categoryId} value={c.categoryId}>{c.categoryName}</option>)}
+            </select>
+            <select className="select" aria-label="Trạng thái sản phẩm" value={status} onChange={(event) => {
+              const value = event.target.value;
+              set(['coming-soon', 'on'].includes(value) ? { status: value, product: '' } : { status: value });
+            }}>
+              <option value="">Mọi trạng thái</option><option value="on">Đang bán</option><option value="coming-soon">Sắp ra mắt</option><option value="low-stock">Cảnh báo tồn kho</option><option value="today">Ngày hôm nay</option><option value="off">Ngừng bán</option>
+            </select>
           </div>
-        )}
-      </section>
-      {selectedId ? <InventoryPanel key={selectedId} productId={selectedId} onProductChanged={refresh} />
-        : <div className="card"><Empty icon="layers" title="Chọn một sản phẩm">Xem biến thể và cập nhật tồn kho theo kích thước–màu.</Empty></div>}
+          <div className="product-admin-list chat-list" ref={listRef} tabIndex={0} aria-label="Danh sách kết quả">
+            {error ? <><ErrorBox error={error} /><button type="button" className="btn btn-outline btn-sm" onClick={refresh}>Tải lại</button></>
+              : loading && !products.length ? <Spinner />
+              : !products.length ? <Empty title={term ? 'Không tìm thấy sản phẩm phù hợp' : 'Không có sản phẩm'} />
+              : products.map((p) => (
+                <button type="button" key={p.productId} ref={p.productId === selectedId ? selectedRef : null}
+                  className={`chat-list-item${p.productId === selectedId ? ' active' : ''}`} aria-pressed={p.productId === selectedId}
+                  onClick={() => {
+                    initialSelection.current = '';
+                    set({ product: p.productId });
+                  }}>
+                  <span className="thumb"><ProductImage product={p} /></span>
+                  <span className="stack-sm flex-1" style={{ gap: 3 }}>
+                    <strong className="small">{p.brand} {p.productName}</strong>
+                    <span className="row wrap product-admin-meta"><span className="xs muted">{p.categoryName}</span>
+                      {p.comingSoon ? <Badge tone="info">Sắp ra mắt</Badge>
+                        : status === 'low-stock' ? <Badge tone="warning">Cảnh báo tồn kho</Badge>
+                          : p.status ? <Badge tone="success">Đang bán</Badge> : <Badge tone="neutral">{p.expectedImageCount != null ? 'Bản nháp' : 'Ngừng bán'}</Badge>}
+                    </span>
+                  </span>
+                </button>
+              ))}
+          </div>
+          {(products.length > 0 || moreError) && <div className="card-footer product-admin-pagination">
+            <ErrorBox error={moreError} />
+            <div className="product-admin-pagination-row">
+              <span className="small muted" role="status" aria-label="Số sản phẩm đã tải trên tổng số">
+                {products.length}/{total}
+              </span>
+              {nextPage != null && <button type="button" className="btn btn-outline btn-sm" onClick={loadMore} disabled={loading}>
+                {loading ? 'Đang tải…' : moreError ? 'Thử lại' : 'Xem thêm'}
+              </button>}
+            </div>
+          </div>}
+        </section>
+        <div className="product-admin-detail" key={selectedId} tabIndex={selectedId ? 0 : undefined} aria-label="Chi tiết và tồn kho">
+          {selectedId ? <InventoryPanel productId={selectedId} onProductChanged={refresh} />
+            : <div className="card"><Empty icon="layers" title="Chọn một sản phẩm">Xem biến thể và cập nhật tồn kho theo kích thước–màu.</Empty></div>}
+        </div>
       </div>
     </AdminLayout>
   );
@@ -242,7 +321,7 @@ export function AdminProductFormPage({ params }) {
                 <button type="button" className="btn btn-outline btn-sm" onClick={existingPhotos.reload}>Tải lại ảnh</button>
               </> : <>
                 <ProductPhotoFields photos={photos} onChange={setPhotos} coverKey={coverKey} onCover={setCoverKey}
-                  onError={setPhotoError} disabled={!!busy} label="Chọn ảnh dùng chung" />
+                  onError={setPhotoError} disabled={!!busy} label="Chọn ảnh dùng chung" visibleLimit={4} />
                 {!photos.length && <p className="small muted mb-0">Ảnh tùy chọn.</p>}
               </>}
               {photoError && <p className="small" role="alert">{photoError}</p>}

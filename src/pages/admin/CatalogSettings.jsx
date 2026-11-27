@@ -284,13 +284,13 @@ function CategoryProducts({ category, onEdit, saving }) {
               const isDraft = product.expectedImageCount != null;
               const state = isDraft ? PRODUCT_STATES[3] : product.status && category.status ? PRODUCT_STATES[1] : PRODUCT_STATES[2];
               const stoppedByCategory = product.status && !category.status && state.key === 'stopped';
-              return <tr key={product.productId}>
+              return <tr key={product.productId} className="category-product-row">
                 <td className="category-select-cell">
                   <input type="checkbox" aria-label={'Chọn ' + product.productName}
                     checked={!isDraft && isSelected(product.productId)}
                     disabled={isDraft} onChange={() => toggleProduct(product.productId)} />
                 </td>
-                <td><Link to={'/admin/products/' + encodeURIComponent(product.productId)} className="bold">
+                <td><Link to={'/admin/products/' + encodeURIComponent(product.productId)} className="bold category-product-link">
                   {product.productName}
                 </Link><div className="small muted">{product.productId}</div></td>
                 <td>{product.brand || '—'}</td>
@@ -380,37 +380,98 @@ export function CategoriesPage() {
   </AdminLayout>;
 }
 
+const MAX_SHIP_COST = 2147483647;
+
 export function ShipCostsPage() {
-  const { data, loading, reload } = useAsync(() => listShipCostsAdmin(), []);
+  const { data, loading, error, reload } = useAsync(() => listShipCostsAdmin(), []);
   const toast = useToast();
   const [edits, setEdits] = useState({});
+  const [savedFees, setSavedFees] = useState({});
+  const [saveErrors, setSaveErrors] = useState({});
+  const [saving, setSaving] = useState(false);
   const [kw, setKw] = useState('');
-  const list = (data || []).filter((s) => s.city.toLowerCase().includes(kw.toLowerCase()));
+
+  const costs = (data ?? []).map((cost) => {
+    const { shipCostId, priceShip } = cost;
+    const savedFee = savedFees[shipCostId] ?? priceShip;
+    const draft = edits[shipCostId] ?? String(savedFee);
+    const fee = Number(draft);
+    const invalid = !draft.trim() || !Number.isInteger(fee) || fee < 0 || fee > MAX_SHIP_COST;
+    return { ...cost, draft, fee, invalid, changed: invalid || fee !== savedFee };
+  });
+  const search = kw.trim().toLocaleLowerCase('vi');
+  const list = costs.filter(({ city }) => city.toLocaleLowerCase('vi').includes(search));
+  const changes = costs.filter(({ changed }) => changed);
+  const invalidCount = changes.filter(({ invalid }) => invalid).length;
+
+  async function saveChanges() {
+    if (saving || !changes.length || invalidCount) return;
+    setSaving(true);
+    setSaveErrors({});
+    try {
+      const results = await Promise.allSettled(changes.map(({ shipCostId, fee }) => updateShipCost(shipCostId, fee)));
+      const saved = {};
+      const failed = {};
+      results.forEach((result, index) => {
+        const { shipCostId, fee } = changes[index];
+        if (result.status === 'fulfilled') saved[shipCostId] = fee;
+        else failed[shipCostId] = result.reason?.message || 'Chưa lưu được. Vui lòng thử lại.';
+      });
+      setSavedFees((current) => ({ ...current, ...saved }));
+      setEdits((current) => Object.fromEntries(Object.entries(current).filter(([id]) => !Object.hasOwn(saved, id))));
+      setSaveErrors(failed);
+
+      const savedCount = Object.keys(saved).length;
+      const failedCount = Object.keys(failed).length;
+      if (failedCount) toast.error(`Đã lưu ${savedCount} tỉnh/thành. Còn ${failedCount} tỉnh/thành chưa lưu được.`);
+      else toast.success(`Đã lưu phí vận chuyển của ${savedCount} tỉnh/thành.`);
+    } finally {
+      setSaving(false);
+    }
+  }
+
   return (
     <AdminLayout title="Phí vận chuyển" compactHeading>
       <div className="alert alert-info mb-16"><Icon name="info" size={18} /> Mã tỉnh/thành là PROVINCE_ID của Viettel Post. Tỉnh/thành không có trong bảng thì không giao. Phí ship chiều về khi giao thất bại hoặc trả hàng do LAVEN chịu.</div>
       <div className="card">
-        <div className="toolbar"><input className="input" placeholder="Tìm tỉnh/thành…" value={kw} onChange={(e) => setKw(e.target.value)} /><span className="muted small" style={{ marginLeft: 'auto' }}>{data?.length ?? 0} tỉnh/thành</span></div>
-        {loading ? <Spinner /> : (
-          <table className="table">
-            <thead><tr><th>Tỉnh/Thành phố</th><th>Phí vận chuyển (đồng)</th></tr></thead>
+        <div className="toolbar ship-cost-toolbar">
+          <input type="search" className="input" aria-label="Tìm tỉnh/thành" placeholder="Tìm tỉnh/thành…" value={kw} onChange={(event) => setKw(event.target.value)} />
+          <span className="muted small ship-cost-total">{search ? `${list.length} / ${costs.length}` : costs.length} tỉnh/thành</span>
+          <div className="ship-cost-actions">
+            <span className="muted small" role="status">
+              {invalidCount ? `${invalidCount} mức phí chưa hợp lệ` : `${changes.length} tỉnh/thành đã chỉnh`}
+            </span>
+            <button type="button" className="btn btn-primary btn-sm" disabled={loading || saving || !changes.length || invalidCount > 0} onClick={saveChanges}>
+              {saving ? 'Đang lưu…' : 'Lưu thay đổi'}
+            </button>
+          </div>
+        </div>
+        {loading ? <Spinner /> : error ? (
+          <div className="card-body stack-sm">
+            <ErrorBox error={error} />
+            <button type="button" className="btn btn-outline btn-sm" onClick={reload}>Tải lại</button>
+          </div>
+        ) : !list.length ? <Empty title="Không tìm thấy tỉnh/thành" /> : (
+          <table className="table ship-cost-table">
+            <thead><tr><th scope="col">Tỉnh/Thành phố</th><th scope="col">Phí vận chuyển (đồng)</th></tr></thead>
             <tbody>
-              {list.map((s) => {
-                const draft = edits[s.shipCostId];
-                const fee = Number(draft);
-                const canSave = draft?.trim() && Number.isInteger(fee) && fee >= 0 && fee <= 2147483647 && fee !== s.priceShip;
+              {list.map(({ shipCostId, city, draft, invalid, changed }) => {
+                const message = invalid ? 'Nhập số nguyên từ 0 đến 2.147.483.647.' : saveErrors[shipCostId];
+                const messageId = `ship-cost-error-${shipCostId}`;
                 return (
-                <tr key={s.shipCostId}>
-                  <td className="bold">{s.city}</td>
-                  <td>
-                    <div className="inventory-row-stock">
-                      <input className="input input-sm" type="number" min={0} max={2147483647} step={1} aria-label={`Phí vận chuyển ${s.city}`}
-                        value={draft ?? s.priceShip} onChange={(e) => setEdits((values) => ({ ...values, [s.shipCostId]: e.target.value }))} />
-                      <button type="button" className="btn btn-primary btn-sm inventory-row-button" disabled={!canSave}
-                        onClick={async () => { try { await updateShipCost(s.shipCostId, fee); toast.success(`Đã cập nhật phí ${s.city}`); setEdits((values) => ({ ...values, [s.shipCostId]: undefined })); reload(); } catch (e) { toast.error(e.message); } }}>Lưu</button>
-                    </div>
-                  </td>
-                </tr>
+                  <tr key={shipCostId} className={changed ? 'ship-cost-edited' : undefined}>
+                    <td className="bold">{city}</td>
+                    <td>
+                      <input className="input input-sm" type="number" min={0} max={MAX_SHIP_COST} step={1} aria-label={`Phí vận chuyển ${city}`}
+                        aria-invalid={invalid || undefined} aria-describedby={message ? messageId : undefined}
+                        value={draft} disabled={saving} onChange={(event) => {
+                          const { value } = event.target;
+                          setEdits((current) => ({ ...current, [shipCostId]: value }));
+                          setSaveErrors((current) => ({ ...current, [shipCostId]: undefined }));
+                        }} />
+                      {message && <div id={messageId} className="field-error">{message}</div>}
+                    </td>
+                  </tr>
                 );
               })}
             </tbody>

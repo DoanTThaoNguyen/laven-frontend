@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import AdminLayout from '../../layouts/AdminLayout.jsx';
 import { Icon } from '../../components/Icon.jsx';
 import { Empty, ErrorBox } from '../../components/ui.jsx';
-import { MessageList, ChatInput } from '../../components/ChatWidget.jsx';
+import { ChatThread } from '../../components/ChatWidget.jsx';
 import { useChatConnection } from '../../store/useChatConnection.js';
 import { USE_MOCK } from '../../api/http.js';
 import { parseGuiLuc } from '../../services/chatService.js';
@@ -11,12 +11,23 @@ import { useAuth } from '../../store/hooks.js';
 import { initials } from '../../utils/format.js';
 import { Link } from '../../router.jsx';
 
-const FIRST_MESSAGES = 20;
-const OLDER_MESSAGES = 10;
+const MESSAGE_BATCH_SIZE = 10;
+
+function mergeRecent(thread, recentMessages) {
+  if (thread?.recentMessages === recentMessages) return thread;
+
+  const firstId = recentMessages[0]?.id;
+  // If the live window moved past all cached messages, restart from its new boundary.
+  if (!thread || firstId > thread.messages.at(-1)?.id) {
+    return { recentMessages, messages: recentMessages, hasMore: recentMessages.length === MESSAGE_BATCH_SIZE };
+  }
+  const older = thread.messages.filter(({ id }) => id < firstId);
+  return { ...thread, recentMessages, messages: [...older, ...recentMessages] };
+}
 
 function ConversationPage({ client, cursor, onPage, onError }) {
   useEffect(() => client.subscribeConversations(
-    (rows, next) => onPage(client, cursor, rows, next), onError, { before: cursor },
+    (rows, next) => onPage(client, cursor, rows, next), onError, { before: cursor, messageLimit: MESSAGE_BATCH_SIZE },
   ), [client, cursor, onPage, onError]);
   return null;
 }
@@ -26,7 +37,6 @@ export default function ChatConsolePage() {
   const { client, error } = useChatConnection(user);
   const [pagination, setPagination] = useState(null);
   const [conversationError, setConversationError] = useState(null);
-  const [thread, setThread] = useState(null);
   const [active, setActive] = useState(null);
   const [loadedClient, setLoadedClient] = useState(null);
   const [displayedProgress, setDisplayedProgress] = useState(0);
@@ -35,8 +45,12 @@ export default function ChatConsolePage() {
   const cursors = current?.cursors ?? [null];
   const onPage = useCallback((connection, cursor, rows, next) => {
     setPagination((previous) => {
-      const state = previous?.client === connection ? previous : { client: connection, cursors: [null], pages: {} };
-      return { ...state, pages: { ...state.pages, [cursor]: { rows, next } } };
+      const state = previous?.client === connection ? previous : { client: connection, cursors: [null], pages: {}, threads: {} };
+      const threads = { ...state.threads };
+      for (const { customerId, recentMessages } of rows) {
+        threads[customerId] = mergeRecent(threads[customerId], recentMessages);
+      }
+      return { ...state, threads, pages: { ...state.pages, [cursor]: { rows, next } } };
     });
   }, []);
   const convs = current?.pages[null] ? [...new Map(cursors.flatMap((cursor) => current.pages[cursor]?.rows ?? [])
@@ -51,42 +65,38 @@ export default function ChatConsolePage() {
   };
   const selectedId = convs?.some((entry) => entry.customerId === active) ? active : convs?.[0]?.customerId;
   useEffect(() => {
-    if (!client || !selectedId) return;
-    setActive(selectedId);
-    const subscription = {};
-    setThread({ client, id: selectedId, subscription });
-    return client.subscribeMessages(selectedId, (messages) => {
-      setThread((previous) => {
-        if (previous?.subscription !== subscription) return previous;
-        const oldestLiveId = messages[0]?.id;
-        const older = oldestLiveId ? (previous.messages ?? []).filter(({ id }) => id < oldestLiveId) : [];
-        return { ...previous, messages: [...older, ...messages], hasMore: previous.hasMore ?? (messages.length === FIRST_MESSAGES) };
-      });
-    }, (error) => setThread((previous) => previous?.subscription === subscription ? { ...previous, error } : previous),
-    { limit: FIRST_MESSAGES });
-  }, [client, selectedId]);
+    if (selectedId) setActive(selectedId);
+  }, [selectedId]);
   const cur = convs?.find((c) => c.customerId === selectedId);
   const customerName = cur?.customer?.fullName?.trim();
-  const currentThread = thread?.client === client && thread?.id === selectedId ? thread : null;
+  const currentThread = current?.threads[selectedId];
+
   async function loadOlder() {
-    const { subscription, messages, loadingOlder } = currentThread;
-    if (loadingOlder || !messages.length) return;
-    setThread((previous) => ({ ...previous, loadingOlder: true, olderError: null }));
+    const oldestId = currentThread?.messages[0]?.id;
+    if (!oldestId || currentThread.loadingOlder || !currentThread.hasMore) return;
+    const request = {};
+    const updateThread = (update) => setPagination((state) => {
+      if (state?.client !== client) return state;
+      const thread = state.threads[selectedId];
+      if (!thread) return state;
+      const updated = update(thread);
+      return updated === thread ? state : { ...state, threads: { ...state.threads, [selectedId]: updated } };
+    });
+    updateThread((thread) => ({ ...thread, loadingOlder: request, olderError: null }));
     try {
-      const older = await client.loadOlderMessages(selectedId, messages[0].id, OLDER_MESSAGES);
-      setThread((previous) => {
-        if (previous?.subscription !== subscription) return previous;
-        const oldestId = previous.messages[0]?.id;
-        return { ...previous, messages: [...older.filter(({ id }) => id < oldestId), ...previous.messages],
-          hasMore: older.length === OLDER_MESSAGES, loadingOlder: false };
+      const older = await client.loadOlderMessages(selectedId, oldestId, MESSAGE_BATCH_SIZE);
+      updateThread((thread) => {
+        if (thread.loadingOlder !== request) return thread;
+        const before = thread.messages[0].id;
+        return { ...thread, messages: [...older.filter(({ id }) => id < before), ...thread.messages],
+          hasMore: older.length === MESSAGE_BATCH_SIZE, loadingOlder: null };
       });
     } catch (error) {
-      setThread((previous) => previous?.subscription === subscription
-        ? { ...previous, olderError: error, loadingOlder: false } : previous);
+      updateThread((thread) => thread.loadingOlder === request ? { ...thread, olderError: error, loadingOlder: null } : thread);
     }
   }
   const progress = !client ? 0 : !convs ? 33 : selectedId && !currentThread?.messages ? 67 : 100;
-  const loadError = error || conversationError || currentThread?.error;
+  const loadError = error || conversationError;
   const showLoading = Boolean(user && (!client || loadedClient !== client) && !loadError);
   const loadingLabel = !client ? 'Đang kết nối chat…'
     : !convs ? 'Đang tải danh sách hội thoại…'
@@ -118,15 +128,19 @@ export default function ChatConsolePage() {
     const timer = setTimeout(() => setLoadedClient(client), 180);
     return () => clearTimeout(timer);
   }, [client, displayedProgress, progress, showLoading]);
+  const recentMessages = cur?.recentMessages;
+  const readThrough = cur?.readThrough;
   useEffect(() => {
-    if (!client || !currentThread?.messages) return;
+    if (!client || showLoading || !recentMessages?.some(
+      ({ id, nguoiGuiId }) => nguoiGuiId === selectedId && id > readThrough,
+    )) return;
     const markVisible = () => {
-      if (!document.hidden) Promise.resolve(client.markReadByStaff(selectedId, currentThread.messages)).catch(setConversationError);
+      if (!document.hidden) Promise.resolve(client.markReadByStaff(selectedId, recentMessages)).catch(setConversationError);
     };
     markVisible();
     document.addEventListener('visibilitychange', markVisible);
     return () => document.removeEventListener('visibilitychange', markVisible);
-  }, [client, selectedId, currentThread]);
+  }, [client, selectedId, recentMessages, readThrough, showLoading]);
 
   return (
     <AdminLayout title="Chat với khách" chatUnread={convs?.reduce((sum, { unread }) => sum + unread, 0) ?? 0}>
@@ -146,10 +160,7 @@ export default function ChatConsolePage() {
       ) : <div className="card chat-console">
         <section className="chat-conversations" aria-label="Hội thoại">
           <div className="card-header"><b>Hội thoại</b><span className="muted small">{convs?.length ?? '—'}</span></div>
-          <div className="chat-list" onScroll={(event) => {
-            const list = event.currentTarget;
-            if (list.scrollHeight - list.scrollTop - list.clientHeight <= 48) loadMore();
-          }}>
+          <div className="chat-list">
             {convs?.length === 0 && <div className="empty small">Chưa có khách nào nhắn tin.</div>}
             {convs?.map((c) => (
               <button type="button" key={c.customerId} className={`chat-list-item ${c.customerId === selectedId ? 'active' : ''}`} aria-pressed={c.customerId === selectedId} onClick={() => setActive(c.customerId)}>
@@ -172,20 +183,17 @@ export default function ChatConsolePage() {
                 <div className="row"><span className="avatar accent">{initials(customerName || '?')}</span><b>{customerName || 'Chưa có tên trong hồ sơ'}</b></div>
                 <Link to={`/admin/customers/${cur.customerId}`} className="btn btn-outline btn-sm">Xem hồ sơ</Link>
               </div>
-              {currentThread?.error ? <ErrorBox error={currentThread.error} /> : !currentThread?.messages
-                ? <div className="chat-body muted" role="status">Đang tải tin nhắn…</div> : (
-                  <>
-                    <MessageList key={cur.customerId} messages={currentThread.messages} customerId={cur.customerId} customerName={customerName} staffView empty="Chưa có tin nhắn"
+              {!currentThread?.messages ? <div className="chat-body muted" role="status">Đang tải tin nhắn…</div> : (
+                    <ChatThread key={cur.customerId} client={client} messages={currentThread.messages}
+                      customerId={cur.customerId} staffView empty="Chưa có tin nhắn"
                       historyControls={currentThread.hasMore && (
                         <div className="center">
-                          <button type="button" className="btn btn-ghost btn-sm" onClick={loadOlder} disabled={currentThread.loadingOlder}>
+                          <button type="button" className="btn btn-ghost btn-sm" onClick={loadOlder} disabled={Boolean(currentThread.loadingOlder)}>
                             {currentThread.loadingOlder ? 'Đang tải…' : 'Tải tin nhắn cũ hơn'}
                           </button>
                           <ErrorBox error={currentThread.olderError} />
                         </div>
                       )} />
-                    <ChatInput key={cur.customerId} onSend={(text) => client.sendMessage(cur.customerId, text)} />
-                  </>
                 )}
             </>
           )}

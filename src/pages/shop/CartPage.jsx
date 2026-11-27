@@ -72,13 +72,19 @@ export default function CartPage() {
             <label className="checkbox"><input type="checkbox" checked={allOn} disabled={!valid.length} onChange={() => setExcluded(allOn ? valid.map((l) => l.key) : [])} /> Chọn tất cả ({valid.length})</label>
             {selected.length > 0 && <button className="btn btn-ghost btn-sm" disabled={busy} onClick={() => remove(selected)}><Icon name="trash" size={16} /> Xóa đã chọn</button>}
           </div>
-          {cart.lines.map((l) => (
+          {cart.lines.map((l) => {
+            const detailTo = l.product?.productId
+              ? `/products/${l.product.productId}?variantId=${encodeURIComponent(l.variantId)}&colorId=${encodeURIComponent(l.colorId)}`
+              : null;
+            return (
             <div className="cart-item" key={l.key} style={l.unavailable ? { opacity: .6 } : undefined}>
               <input type="checkbox" aria-label={`Chọn ${l.product?.displayName ?? "sản phẩm"}`} disabled={l.unavailable} checked={selected.includes(l.key)} onChange={() => toggle(l.key)} style={{ width: 18, height: 18, accentColor: 'var(--navy-800)' }} />
-              <div className="thumb"><ProductImage product={l.product} color={l.colorId} /></div>
+              {detailTo
+                ? <Link to={detailTo} className="thumb" aria-label={`Xem chi tiết ${l.product.displayName}`}><ProductImage product={l.product} color={l.colorId} /></Link>
+                : <div className="thumb"><ProductImage product={l.product} color={l.colorId} /></div>}
               <div>
-                {l.product?.productId
-                  ? <Link to={`/products/${l.product.productId}`} className="bold">{l.product.displayName}</Link>
+                {detailTo
+                  ? <Link to={detailTo} className="bold">{l.product.displayName}</Link>
                   : <strong>Sản phẩm không còn khả dụng</strong>}
                 <div className="small muted row mt-8" style={{ gap: 8 }}>
                   <span>{l.variant?.size}</span>·<span className="swatch sm" style={{ background: l.colorId }} /> {l.color?.name}
@@ -95,7 +101,8 @@ export default function CartPage() {
               </div>
               <button className="btn btn-ghost btn-icon cart-line-remove" disabled={busy} onClick={() => remove([l.key])} aria-label={`Xóa ${l.product?.displayName ?? 'sản phẩm'}`}><Icon name="trash" size={18} /></button>
             </div>
-          ))}
+            );
+          })}
         </div>
 
         <div className="card sticky purchase-summary">

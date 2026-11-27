@@ -239,6 +239,27 @@ export async function listProductsAdmin(f = {}) {
     && p.variants.some((variant) => variant.colors.some((color) => color.stock <= 5)));
   return list.sort((a, b) => b.productId.localeCompare(a.productId));
 }
+
+export async function listProductAdminPage({ keyword, categoryId, status, lowStock, comingSoon, productIdPrefix, page = 0 } = {}) {
+  const index = Number(page);
+  if (!Number.isInteger(index) || index < 0 || index > 214748364) fail(400, 'Số trang không hợp lệ');
+  const state = lowStock === true || lowStock === 'true' ? 'low-stock'
+    : status === true || status === 'true' ? 'on' : status === false || status === 'false' ? 'off' : undefined;
+  const term = keyword?.trim().toLowerCase();
+  const filterComingSoon = comingSoon == null ? undefined : comingSoon === true || comingSoon === 'true';
+  const products = (await listProductsAdmin({ category: categoryId, status: state }))
+    .map((product) => ({ ...product, comingSoon: product.status && product.colors.length === 0 }))
+    .filter((product) => {
+      const matchesKeyword = !term || `${product.brand} ${product.productName}`.toLowerCase().includes(term)
+        || product.productId.toLowerCase().includes(term);
+      return matchesKeyword && (!productIdPrefix || product.productId.startsWith(productIdPrefix))
+        && (filterComingSoon === undefined || product.comingSoon === filterComingSoon)
+        && (state !== 'off' || product.expectedImageCount == null);
+    });
+  const start = index * 10;
+  return { products: products.slice(start, start + 10), total: products.length,
+    nextPage: start + 10 < products.length ? index + 1 : null };
+}
 export async function getProductAdmin(id) {
   staff();
   const p = byId.product(id);
@@ -429,6 +450,17 @@ export async function createColor(colorId, name) {
 }
 
 /** /api/staff/categories */
+export async function renameColor(colorId, name) {
+  staff();
+  const color = db.colors.find((item) => item.colorId.toUpperCase() === colorId.toUpperCase());
+  if (!color) fail(404, 'Màu sắc không tồn tại');
+  const value = typeof name === 'string' ? name.trim() : '';
+  if (!value || value.length > 60) fail(400, 'Nhập tên màu từ 1 đến 60 ký tự');
+  color.name = value;
+  save();
+  return { ...color };
+}
+
 export async function listCategoriesAdmin() { staff(); return [...db.categories]; }
 export async function listCategoryProductPage(categoryId, { brand = '', status = 'all', page = 0 } = {}) {
   staff();

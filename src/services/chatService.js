@@ -7,11 +7,18 @@ export async function connectChat(user) {
     return connectFirebaseChat(user.userId);
   }
   const reader = ['STAFF', 'ADMIN'].includes(user.role) ? 'support-team' : user.userId;
-  const cursorKey = (customerId) => `laven-chat-cursor:${reader}:${customerId}`;
-  const readCursor = (customerId) => localStorage.getItem(cursorKey(customerId)) ?? '';
+  const cursorKey = (readerId, customerId) => `laven-chat-cursor:${readerId}:${customerId}`;
+  const readCursor = (customerId) => localStorage.getItem(cursorKey(reader, customerId)) ?? '';
+  function subscribeCursor(readerId, customerId, callback) {
+    const key = cursorKey(readerId, customerId);
+    const refresh = () => callback(localStorage.getItem(key) ?? '');
+    refresh();
+    listeners.add(refresh);
+    return () => listeners.delete(refresh);
+  }
   async function advanceReadCursor(customerId, messageId) {
     if (messageId <= readCursor(customerId)) return;
-    localStorage.setItem(cursorKey(customerId), messageId);
+    localStorage.setItem(cursorKey(reader, customerId), messageId);
     listeners.forEach((fn) => fn());
   }
   return {
@@ -24,14 +31,10 @@ export async function connectChat(user) {
       const latest = messages.reduce((id, message) => message.nguoiGuiId === customerId && message.id > id ? message.id : id, '');
       return advanceReadCursor(customerId, latest);
     },
-    subscribeReadCursor(customerId, callback) {
-      const key = cursorKey(customerId);
-      const refresh = () => callback(localStorage.getItem(key) ?? '');
-      const onStorage = (event) => { if (event.key === key) refresh(); };
-      refresh();
-      listeners.add(refresh);
-      window.addEventListener('storage', onStorage);
-      return () => { listeners.delete(refresh); window.removeEventListener('storage', onStorage); };
+    subscribeReadCursor: (customerId, callback) => subscribeCursor(reader, customerId, callback),
+    subscribePeerReadCursor(customerId, callback) {
+      const peer = reader === 'support-team' ? customerId : 'support-team';
+      return subscribeCursor(peer, customerId, callback);
     },
     advanceReadCursor,
     sendMessage: (customerId, text) => sendMessage(customerId, user.userId, text,
@@ -92,17 +95,17 @@ export function sendMessage(customerId, nguoiGuiId, noiDung, customer) {
 }
 
 /** Danh sách hội thoại cho nhân viên (mới nhất trước) */
-function subscribeConversations(cb, readCursor, { before } = {}) {
+function subscribeConversations(cb, readCursor, { before, messageLimit = 1 } = {}) {
   const run = () => {
     const data = read();
     const keys = Object.keys(data).sort().filter((id) => !before || id < before).slice(-10);
     const list = keys.map((customerId) => {
       const conv = data[customerId];
-      const msgs = toList(conv);
-      const last = msgs[msgs.length - 1];
-      const cursor = readCursor(customerId);
-      const unread = Number(last?.nguoiGuiId === customerId && last.id > cursor);
-      return { customerId, customer: conv.customer || null, last, unread };
+      const recentMessages = toList(conv).slice(-messageLimit);
+      const last = recentMessages.at(-1);
+      const readThrough = readCursor(customerId);
+      const unread = Number(last?.nguoiGuiId === customerId && last.id > readThrough);
+      return { customerId, customer: conv.customer || null, last, unread, readThrough, recentMessages };
     }).filter((c) => c.last);
     cb(list, keys.length === 10 ? keys[0] : null);
   };

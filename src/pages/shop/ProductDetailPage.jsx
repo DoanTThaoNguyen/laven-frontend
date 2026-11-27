@@ -23,11 +23,15 @@ export default function ProductDetailPage({ params, query }) {
 
   useEffect(() => {
     if (!p) return;
-    const v = p.variants.find((x) => x.colors.some((c) => c.stock > 0)) || p.variants[0];
+    const requestedVariant = query?.variantId && p.variants.find((x) => x.variantId === query.variantId);
+    const v = requestedVariant
+      || p.variants.find((x) => x.colors.some((c) => c.stock > 0))
+      || p.variants.find((x) => x.colors.length > 0);
+    const requestedColor = query?.colorId && v?.colors.find((c) => c.colorId.toUpperCase() === query.colorId.toUpperCase());
     setVariantId(v?.variantId);
-    setColorId((v?.colors.find((c) => c.stock > 0) || v?.colors[0])?.colorId);
+    setColorId((requestedColor || v?.colors.find((c) => c.stock > 0) || v?.colors[0])?.colorId);
     setQty(1);
-  }, [p]);
+  }, [p, query?.variantId, query?.colorId]);
 
   useEffect(() => {
     if (query?.buy === '1' && p) {
@@ -38,6 +42,7 @@ export default function ProductDetailPage({ params, query }) {
   if (loading) return <Spinner />;
   if (error) return <div className="container page"><ErrorBox error={error} /></div>;
 
+  const comingSoon = p.variants.every((v) => v.colors.length === 0);
   const variant = p.variants.find((v) => v.variantId === variantId);
   const color = variant?.colors.find((c) => c.colorId === colorId);
   const stock = color?.stock ?? 0;
@@ -45,7 +50,7 @@ export default function ProductDetailPage({ params, query }) {
   const maxQty = Math.max(0, Math.min(stock, p.maxQuantityPerOrder || 5) - inCart);
   const salePrice = variant?.salePrice ?? p.salePrice ?? p.minSalePrice;
   const finalPrice = variant?.finalPrice ?? (variant?.salePrice != null ? salePrice : p.finalPrice);
-  const discount = Math.max(0, (salePrice ?? 0) - (finalPrice ?? 0));
+  const discount = comingSoon ? 0 : Math.max(0, (salePrice ?? 0) - (finalPrice ?? 0));
   const pct = discount && salePrice ? Math.round((discount / salePrice) * 100) : 0;
   const productImages = p.images ?? p.imageUrls ?? [];
   const selectedImage = color?.imageUrl
@@ -92,60 +97,62 @@ export default function ProductDetailPage({ params, query }) {
           <div className="pcard-brand">{p.brand}</div>
           <h1 className="pd-title">{p.displayName}</h1>
           <div className="row small muted wrap">
-            <span>{p.totalStock > 0 ? `Còn ${p.totalStock} sản phẩm` : 'Tạm hết hàng'}</span>
+            <span>{comingSoon ? 'Đang cập nhật' : p.totalStock > 0 ? `Còn ${p.totalStock} sản phẩm` : 'Tạm hết hàng'}</span>
           </div>
 
           <div className="pd-price">
-            <span className={`now ${discount ? '' : 'normal'}`}>{finalPrice == null ? 'Chưa có giá' : money(finalPrice)}</span>
+            <span className={`now ${comingSoon ? 'detail-coming-soon' : discount ? '' : 'normal'}`}>{comingSoon ? 'Sắp ra mắt' : finalPrice == null ? 'Chưa có giá' : money(finalPrice)}</span>
             {discount > 0 && <><del className="price-old">{money(salePrice)}</del><span className="discount-tag">−{pct}%</span></>}
           </div>
           {discount > 0 && <p className="detail-saving">Tiết kiệm {money(discount)}</p>}
-          {p.bestPromotion && (
+          {!comingSoon && p.bestPromotion && (
             <div className="alert alert-warning mb-16"><Icon name="tag" size={18} />
               <div><b>{p.bestPromotion.name}</b> – {discountText(p.bestPromotion)}. Áp dụng đến {fmtDate(p.bestPromotion.endDate)}.</div>
             </div>
           )}
 
-          <div className="pd-option">
-            <span className="label">Màu sắc: <span className="muted" style={{ fontWeight: 400 }}>{color?.name}</span></span>
-            <div className="row wrap detail-color-choices">
-              {variant?.colors.map((c) => {
-                const matchingImage = productImages.find((image) => image?.variantId === variantId && image?.colorId === c.colorId);
-                const imageUrl = c.imageUrl || matchingImage?.imageUrl || matchingImage?.url;
-                return (
-                  <button type="button" aria-label={c.stock > 0 ? c.name : `${c.name} · Hết hàng`}
-                    aria-pressed={c.colorId === colorId} key={c.colorId} title={`${c.name} – còn ${c.stock}`}
-                    className="detail-color-choice" onClick={() => { setColorId(c.colorId); setQty(1); }}>
-                    <span className="detail-color-image" aria-hidden="true">
-                      {imageUrl ? <ProductImage product={{ imageUrl, categoryName: p.categoryName }} color={c.colorId} transparentArt />
-                        : <span className="swatch sm" style={{ backgroundColor: c.colorId }} />}
-                    </span>
-                    <span>{c.name}</span>
-                  </button>
-                );
-              })}
+          {!comingSoon && <>
+            <div className="pd-option">
+              <span className="label">Màu sắc: <span className="muted" style={{ fontWeight: 400 }}>{color?.name}</span></span>
+              <div className="row wrap detail-color-choices">
+                {variant?.colors.map((c) => {
+                  const matchingImage = productImages.find((image) => image?.variantId === variantId && image?.colorId === c.colorId);
+                  const imageUrl = c.imageUrl || matchingImage?.imageUrl || matchingImage?.url;
+                  return (
+                    <button type="button" aria-label={c.stock > 0 ? c.name : `${c.name} · Hết hàng`}
+                      aria-pressed={c.colorId === colorId} key={c.colorId} title={`${c.name} – còn ${c.stock}`}
+                      className="detail-color-choice" onClick={() => { setColorId(c.colorId); setQty(1); }}>
+                      <span className="detail-color-image" aria-hidden="true">
+                        {imageUrl ? <ProductImage product={{ imageUrl, categoryName: p.categoryName }} color={c.colorId} transparentArt />
+                          : <span className="swatch sm" style={{ backgroundColor: c.colorId }} />}
+                      </span>
+                      <span>{c.name}</span>
+                    </button>
+                  );
+                })}
+              </div>
+              <div className="small mt-8">
+                {stock > 0
+                  ? <span style={{ color: stock <= 5 ? 'var(--warning)' : 'var(--success)' }}>● {stock <= 5 ? `Chỉ còn ${stock} sản phẩm` : `Còn hàng (${stock})`}</span>
+                  : <span style={{ color: 'var(--danger)' }}>● Hết hàng</span>}
+              </div>
             </div>
-            <div className="small mt-8">
-              {stock > 0
-                ? <span style={{ color: stock <= 5 ? 'var(--warning)' : 'var(--success)' }}>● {stock <= 5 ? `Chỉ còn ${stock} sản phẩm` : `Còn hàng (${stock})`}</span>
-                : <span style={{ color: 'var(--danger)' }}>● Hết hàng</span>}
-            </div>
-          </div>
 
-          <div className="pd-option">
-            <span ref={variantControls} tabIndex={-1} className="label">Kích thước: <span className="muted" style={{ fontWeight: 400 }}>{variant?.size}</span></span>
-            <div className="chips detail-size-choices">
-              {p.variants.map((v) => {
-                const has = v.colors.some((c) => c.stock > 0);
-                return <button type="button" aria-pressed={v.variantId === variantId} key={v.variantId} className="chip detail-size-choice" disabled={!has}
-                  onClick={() => {
-                    const nextColor = v.colors.find((c) => c.colorId === colorId)
-                      || v.colors.find((c) => c.stock > 0) || v.colors[0];
-                    setVariantId(v.variantId); setColorId(nextColor?.colorId); setQty(1);
-                  }}>{v.size}</button>;
-              })}
+            <div className="pd-option">
+              <span ref={variantControls} tabIndex={-1} className="label">Kích thước: <span className="muted" style={{ fontWeight: 400 }}>{variant?.size}</span></span>
+              <div className="chips detail-size-choices">
+                {p.variants.map((v) => {
+                  const has = v.colors.some((c) => c.stock > 0);
+                  return <button type="button" aria-pressed={v.variantId === variantId} key={v.variantId} className="chip detail-size-choice" disabled={!has}
+                    onClick={() => {
+                      const nextColor = v.colors.find((c) => c.colorId === colorId)
+                        || v.colors.find((c) => c.stock > 0) || v.colors[0];
+                      setVariantId(v.variantId); setColorId(nextColor?.colorId); setQty(1);
+                    }}>{v.size}</button>;
+                })}
+              </div>
             </div>
-          </div>
+          </>}
 
           {!isStaff && (
             <>

@@ -80,6 +80,7 @@ export const routes = [
 
   // ---------- Staff: sản phẩm, biến thể, kho ----------
   ['GET', '/api/staff/products', ({ query }) => staff.listProductsAdmin(query)],
+  ['GET', '/api/staff/products/page', ({ query }) => staff.listProductAdminPage(query)],
   ['GET', '/api/staff/products/:id', ({ params }) => staff.getProductAdmin(params.id)],
   ['POST', '/api/staff/products', ({ body }) => staff.saveProduct({ ...body, productId: null })],
   ['POST', '/api/staff/products/drafts', ({ body }) => staff.createProductDraft(body)],
@@ -101,6 +102,7 @@ export const routes = [
   ['PUT', '/api/staff/stocks/:variantId/:colorId/image', ({ params, body }) => staff.updateStockImage(params.variantId, params.colorId, body.imageUrl)],
   ['GET', '/api/staff/colors', () => staff.listColors()],
   ['POST', '/api/staff/colors', ({ body }) => staff.createColor(body.colorId, body.name)],
+  ['PUT', '/api/staff/colors/:id', ({ params, body }) => staff.renameColor(params.id, body.name)],
 
   // ---------- Staff: loại sản phẩm, phí ship ----------
   ['GET', '/api/staff/categories', () => staff.listCategoriesAdmin()],

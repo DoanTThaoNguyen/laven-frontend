@@ -21,6 +21,23 @@ export async function listProductsAdmin({ category, status, ...filters } = {}) {
   if (status === 'off') return products.filter((p) => p.expectedImageCount == null);
   return products;
 }
+
+export async function listProductsAdminPage({ keyword, category, status, page = 0 } = {}) {
+  const comingSoon = status === 'coming-soon' ? true : status === 'on' ? false : undefined;
+  const result = await http.get('/api/staff/products/page', {
+    params: {
+      keyword: keyword || undefined, categoryId: category || undefined, page,
+      status: status === 'off' ? false : status === 'on' || comingSoon ? true : undefined,
+      comingSoon,
+      lowStock: status === 'low-stock' || undefined,
+      productIdPrefix: status === 'today' ? todayProductPrefix() : undefined,
+    },
+  });
+  if (comingSoon !== undefined && result.products.some((product) => product.status !== true || product.comingSoon !== comingSoon)) {
+    throw new Error('Máy chủ trả sai trạng thái sản phẩm. Hãy khởi động lại backend LAVEN rồi bấm Tải lại.');
+  }
+  return result;
+}
 export const getProductAdmin = (id) => http.get(`/api/staff/products/${id}`);
 export const saveProduct = ({ productId, categoryId, ...body }) => {
   const product = USE_MOCK ? { ...body, categoryId } : { ...body, category: { categoryId } };
@@ -49,6 +66,7 @@ export const updateStockImage = (variantId, colorId, imageUrl) => http.put(
   `/api/staff/stocks/${encodeURIComponent(variantId)}/${encodeURIComponent(colorId)}/image`, { imageUrl },
 );
 export const createColor = (colorId, name) => http.post('/api/staff/colors', { colorId, name });
+export const renameColor = (colorId, name) => http.put(`/api/staff/colors/${encodeURIComponent(colorId)}`, { name });
 
 const draftPath = (id) => `/api/staff/products/${encodeURIComponent(id)}`;
 export const createProductDraft = (body) => http.post('/api/staff/products/drafts', body);
@@ -106,4 +124,4 @@ export const previewProductImport = (file) => {
   form.append('file', file);
   return http.post(importPath + '/preview', form);
 };
-export const confirmProductImport = (request) => http.post(importPath, request);
+export const validateProductImport = (rows) => http.post(importPath + '/validate', { rows });

@@ -1,4 +1,5 @@
-import { useEffect, useRef } from 'react';
+import { useLayoutEffect, useRef } from 'react';
+import ProductImagePreview from './ProductImagePreview.jsx';
 import {
   clearStaffProductCover, deleteStaffProductImage, replaceStaffProductImage, saveStaffProductImage,
   setStaffProductCover, uploadProductImage,
@@ -6,17 +7,30 @@ import {
 
 const IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
 
-function PreviewPhoto({ photo }) {
-  const ref = useRef(null);
-  useEffect(() => {
-    const url = photo.file ? URL.createObjectURL(photo.file) : photo.imageUrl;
-    if (url) ref.current.src = url;
-    return () => { if (photo.file) URL.revokeObjectURL(url); };
-  }, [photo.file, photo.imageUrl]);
-  return <img ref={ref} className="inventory-photo-sm" alt="" />;
-}
+export default function ProductPhotoFields({ photos, onChange, coverKey, onCover, onError, disabled, label, visibleLimit }) {
+  const listRef = useRef(null);
+  const scrollable = visibleLimit != null && photos.length > visibleLimit;
 
-export default function ProductPhotoFields({ photos, onChange, coverKey, onCover, onError, disabled, label }) {
+  useLayoutEffect(() => {
+    const list = listRef.current;
+    if (!scrollable) return;
+
+    const visibleRows = Array.from(list.children).slice(0, visibleLimit);
+    function fitVisibleRows() {
+      const lastRow = visibleRows[visibleRows.length - 1];
+      const height = lastRow.getBoundingClientRect().bottom - list.getBoundingClientRect().top + list.scrollTop;
+      list.style.maxHeight = Math.ceil(height) + 'px';
+    }
+    fitVisibleRows();
+
+    // Recalculate when text or buttons wrap, or the cover label changes row height.
+    const observer = new ResizeObserver(fitVisibleRows);
+    visibleRows.forEach((row) => observer.observe(row));
+    return () => {
+      observer.disconnect();
+      list.style.removeProperty('max-height');
+    };
+  }, [photos, scrollable, visibleLimit]);
   function select(event, key) {
     const files = Array.from(event.target.files);
     event.target.value = '';
@@ -38,36 +52,40 @@ export default function ProductPhotoFields({ photos, onChange, coverKey, onCover
 
   return <fieldset disabled={disabled} className="draft-fieldset stack-sm" aria-label={label}>
     <input type="file" aria-label={label} accept={IMAGE_TYPES.join(',')} multiple onChange={select} />
-    {photos.map((photo, index) => {
-      const name = photo.file?.name ?? 'Ảnh ' + (index + 1);
-      return <div key={photo.key} className="draft-image">
-        <PreviewPhoto photo={photo} />
-        <div className="stack-sm" style={{ minWidth: 0, overflowWrap: 'anywhere' }}>
-          <span className="small">{photo.removed ? name + ' · Chờ xóa' : name}</span>
-          <div className="row wrap">
-            {!photo.removed && <button type="button" className="btn btn-outline btn-sm"
-              aria-pressed={coverKey === photo.key}
-              onClick={() => onCover(coverKey === photo.key ? null : photo.key)}>
-              {coverKey === photo.key ? 'Bỏ ảnh bìa' : 'Đặt làm ảnh bìa'}
-            </button>}
-            {photo.imageId && !photo.removed && <label className="btn btn-outline btn-sm">
-              Thay ảnh<input type="file" className="product-photo-replace" aria-label={'Thay ' + name}
-                accept={IMAGE_TYPES.join(',')} onChange={(event) => select(event, photo.key)} />
-            </label>}
-            <button type="button" className="btn btn-outline btn-sm" onClick={() => {
-              const next = photo.imageId
-                ? photos.map((item) => item.key === photo.key ? { ...item, removed: !item.removed } : item)
-                : photos.filter((item) => item.key !== photo.key);
-              onChange(next);
-              if (!photo.removed && coverKey === photo.key) {
-                onCover(next.find((item) => !item.removed)?.key ?? null);
-              }
-            }}>{photo.removed ? 'Khôi phục' : photo.imageId ? 'Xóa ảnh' : 'Bỏ ảnh'}</button>
+    <div ref={listRef} className={`product-photo-list${scrollable ? ' product-photo-list-scrollable' : ''}`}
+      tabIndex={scrollable ? 0 : undefined} role={scrollable ? 'region' : undefined}
+      aria-label={scrollable ? 'Danh sách ảnh dùng chung' : undefined}>
+      {photos.map((photo, index) => {
+        const name = photo.file?.name ?? 'Ảnh ' + (index + 1);
+        return <div key={photo.key} className="draft-image">
+          <ProductImagePreview className="inventory-photo-sm" src={photo.imageUrl} file={photo.file} label={name} />
+          <div className="stack-sm" style={{ minWidth: 0, overflowWrap: 'anywhere' }}>
+            <span className="small">{photo.removed ? name + ' · Chờ xóa' : name}</span>
+            <div className="row wrap">
+              {!photo.removed && <button type="button" className="btn btn-outline btn-sm"
+                aria-pressed={coverKey === photo.key}
+                onClick={() => onCover(coverKey === photo.key ? null : photo.key)}>
+                {coverKey === photo.key ? 'Bỏ ảnh bìa' : 'Đặt làm ảnh bìa'}
+              </button>}
+              {photo.imageId && !photo.removed && <label className="btn btn-outline btn-sm">
+                Thay ảnh<input type="file" className="product-photo-replace" aria-label={'Thay ' + name}
+                  accept={IMAGE_TYPES.join(',')} onChange={(event) => select(event, photo.key)} />
+              </label>}
+              <button type="button" className="btn btn-outline btn-sm" onClick={() => {
+                const next = photo.imageId
+                  ? photos.map((item) => item.key === photo.key ? { ...item, removed: !item.removed } : item)
+                  : photos.filter((item) => item.key !== photo.key);
+                onChange(next);
+                if (!photo.removed && coverKey === photo.key) {
+                  onCover(next.find((item) => !item.removed)?.key ?? null);
+                }
+              }}>{photo.removed ? 'Khôi phục' : photo.imageId ? 'Xóa ảnh' : 'Bỏ ảnh'}</button>
+            </div>
+            {!photo.removed && coverKey === photo.key && <span className="small muted">Ảnh bìa</span>}
           </div>
-          {!photo.removed && coverKey === photo.key && <span className="small muted">Ảnh bìa</span>}
-        </div>
-      </div>;
-    })}
+        </div>;
+      })}
+    </div>
   </fieldset>;
 }
 

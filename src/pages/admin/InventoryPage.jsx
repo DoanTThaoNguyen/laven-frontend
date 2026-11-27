@@ -3,11 +3,12 @@ import { useRef, useState } from 'react';
 import { Link } from '../../router.jsx';
 import { Icon } from '../../components/Icon.jsx';
 import { useAsync, Spinner, Empty, Field, Modal, ProductImage, ErrorBox, Badge } from '../../components/ui.jsx';
-import { getProductAdmin, saveVariant, setStock, listColors, createColor,
+import { getProductAdmin, saveVariant, setStock, listColors, createColor, renameColor,
   getStaffProductVariants, getStaffProductStocks, getStaffProductImages, publishProductDraft, uploadProductImage, updateStockImage } from '../../services/productAdminService.js';
 import { useToast } from '../../store/hooks.js';
 import { money } from '../../utils/format.js';
 import { calcSalePrice } from '../../utils/pricing.js';
+import ProductImagePreview from './ProductImagePreview.jsx';
 
 const VARIANT_IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
 const VARIANT_IMAGE_ERROR = 'Chỉ chọn ảnh JPG, PNG hoặc WebP tối đa 5 MB.';
@@ -35,7 +36,7 @@ function VariantPhotoAction({ productId, variantId, color, fallbackUrl, onSaved 
 
   return <div className="stack-sm">
     <div className="inventory-row-photo">
-      {imageUrl ? <img className="inventory-row-thumb" src={imageUrl} alt={`Ảnh màu ${color.name}`} />
+      {imageUrl ? <ProductImagePreview className="inventory-row-thumb" src={imageUrl} label={`Ảnh màu ${color.name}`} />
         : <span className="inventory-row-thumb inventory-row-placeholder" role="img" aria-label="Chưa có ảnh"><Icon name="image" size={16} /></span>}
       <input ref={input} type="file" hidden accept={VARIANT_IMAGE_TYPES.join(',')} onChange={(event) => {
         const file = event.target.files[0];
@@ -110,36 +111,90 @@ const paletteRows = Array.from({ length: paletteRadius * 2 + 1 }, (_, index) => 
   });
 });
 
-function AddColorModal({ productId, variant, colors, onClose, onSave, onCreateColor }) {
+function suggestColorName(hex) {
+  const [red, green, blue] = hex.slice(1).match(/../g).map((channel) => parseInt(channel, 16) / 255);
+  const max = Math.max(red, green, blue);
+  const min = Math.min(red, green, blue);
+  const delta = max - min;
+  const lightness = (max + min) / 2;
+  if (lightness <= 0.08) return 'Đen';
+  if (lightness >= 0.96) return 'Trắng';
+  if (delta < 0.12) return lightness < 0.35 ? 'Xám đậm' : lightness > 0.75 ? 'Xám nhạt' : 'Xám';
+
+  const sector = max === red ? (green - blue) / delta
+    : max === green ? (blue - red) / delta + 2 : (red - green) / delta + 4;
+  const hue = (sector * 60 + 360) % 360;
+  if (hue >= 15 && hue < 50 && lightness < 0.38) return 'Nâu';
+  if (hue >= 208 && hue < 260 && lightness < 0.25) return 'Xanh navy';
+
+  const tones = [
+    [15, 'Đỏ'], [45, 'Cam'], [67, 'Vàng'], [90, 'Xanh lá mạ'], [155, 'Xanh lá'],
+    [200, 'Xanh ngọc'], [255, 'Xanh dương'], [292, 'Tím'], [345, 'Hồng'], [360, 'Đỏ'],
+  ];
+  const name = tones.find(([end]) => hue < end)[1];
+  return lightness > 0.77 ? name + ' nhạt' : lightness < 0.26 ? name + ' đậm' : name;
+}
+
+function AddColorModal({ productId, variant, colors, onClose, onSave, onCreateColor, onRenameColor }) {
+  const photoInput = useRef(null);
   const used = new Set(variant.colors.map((c) => c.colorId.toUpperCase()));
   const [createdColor, setCreatedColor] = useState(null);
   const [stock, setStock] = useState(String(INITIAL_VARIANT_STOCK));
   const [hex, setHex] = useState('#');
-  const [name, setName] = useState('');
+  const [nameOverride, setNameOverride] = useState(null);
   const [err, setErr] = useState('');
   const [photo, setPhoto] = useState(null);
   const [uploadedUrl, setUploadedUrl] = useState(null);
   const [busy, setBusy] = useState(false);
   const validHex = /^#[0-9A-F]{6}$/.test(hex);
-  const existing = colors.find((color) => color.colorId.toUpperCase() === hex)
-    ?? (createdColor?.colorId === hex ? createdColor : null);
+  const existing = createdColor?.colorId.toUpperCase() === hex ? createdColor
+    : colors.find((color) => color.colorId.toUpperCase() === hex);
+  const name = nameOverride ?? existing?.name ?? (validHex ? suggestColorName(hex) : '');
+  const trimmedName = name.trim();
+  const renaming = Boolean(existing) && trimmedName !== existing.name;
   const quantity = Number(stock);
   const validStock = stock !== '' && Number.isInteger(quantity) && quantity >= 0 && quantity <= 2147483647;
-  const canSubmit = validStock && validHex && !used.has(hex) && (existing || name.trim());
+  const canSubmit = validStock && validHex && !used.has(hex) && trimmedName && !renaming;
   const close = () => { if (!busy) onClose(); };
+
+  function selectColor(value) {
+    if (value === hex) return;
+    setHex(value);
+    setNameOverride(null);
+    setErr('');
+  }
+
+  async function saveColorName() {
+    if (busy || !renaming || !trimmedName) return;
+    setBusy(true);
+    setErr('');
+    try {
+      const saved = await onRenameColor(existing.colorId, trimmedName);
+      setCreatedColor(saved);
+      setNameOverride(null);
+    } catch (error) { setErr(error.message); }
+    finally { setBusy(false); }
+  }
   async function submit() {
+    if (busy || !canSubmit) return;
     setBusy(true);
     setErr('');
     try {
       const colorId = existing?.colorId ?? hex;
       if (!existing) {
-        await onCreateColor(colorId, name.trim());
-        setCreatedColor({ colorId, name: name.trim() });
+        await onCreateColor(colorId, trimmedName);
+        setCreatedColor({ colorId, name: trimmedName });
       }
       const imageUrl = uploadedUrl ?? (photo ? await uploadProductImage(productId, photo) : undefined);
       if (imageUrl) setUploadedUrl(imageUrl);
       await onSave(colorId, quantity, imageUrl);
-      onClose();
+      setHex('#');
+      setNameOverride(null);
+      setCreatedColor(null);
+      setStock(String(INITIAL_VARIANT_STOCK));
+      setPhoto(null);
+      setUploadedUrl(null);
+      if (photoInput.current) photoInput.current.value = '';
     } catch (error) { setErr(error.message); }
     finally { setBusy(false); }
   }
@@ -153,14 +208,20 @@ function AddColorModal({ productId, variant, colors, onClose, onSave, onCreateCo
         <div className="inventory-palette" role="group" aria-label="Bảng chọn màu">
           {paletteRows.map((row, index) => <div key={index} className="inventory-palette-row">
             {row.map((color, column) => <button key={column} type="button" title={color} aria-label={color} aria-pressed={hex === color} disabled={busy}
-              style={{ background: color }} onClick={() => setHex(color)} />)}
+              style={{ background: color }} onClick={() => selectColor(color)} />)}
           </div>)}
         </div>
         <div className="row wrap">
           <span className="swatch sm" style={{ background: validHex ? hex : 'transparent' }} />
-          <input className="input mono" aria-label="Mã màu HEX" style={{ width: 110 }} maxLength={7} disabled={busy} value={hex} onChange={(e) => setHex(e.target.value.toUpperCase())} />
-          <input className="input" aria-label="Tên màu" placeholder="Tên màu" disabled={busy} readOnly={Boolean(existing)} value={existing?.name ?? name} onChange={(e) => setName(e.target.value)} />
+          <input className="input mono" aria-label="Mã màu HEX" style={{ width: 110 }} maxLength={7} disabled={busy} value={hex} onChange={(e) => selectColor(e.target.value.toUpperCase())} />
+          <input className="input" aria-label="Tên màu" placeholder="Tên màu" maxLength={60} disabled={busy} value={name}
+            aria-describedby={renaming ? 'shared-color-name-hint' : undefined}
+            onChange={(event) => setNameOverride(event.target.value)} />
         </div>
+        {renaming && <div className="row wrap mt-8">
+          <p id="shared-color-name-hint" className="small muted mb-0">Tên mới áp dụng cho mọi sản phẩm dùng mã màu này.</p>
+          <button type="button" className="btn btn-outline btn-sm" disabled={busy || !trimmedName} onClick={saveColorName}>Lưu tên màu</button>
+        </div>}
         {used.has(hex) && <p className="small muted">Màu này đã có ở kích thước đang chọn.</p>}
       </details>
       <div className="stack-sm">
@@ -169,7 +230,7 @@ function AddColorModal({ productId, variant, colors, onClose, onSave, onCreateCo
             aria-invalid={!validStock} onChange={(event) => setStock(event.target.value)} />
         </Field>
         <Field label="Thêm ảnh biến thể" hint="JPG, PNG hoặc WebP · tối đa 5 MB">
-          <input className="input" type="file" accept={VARIANT_IMAGE_TYPES.join(',')} disabled={busy} onChange={(event) => {
+          <input ref={photoInput} className="input" type="file" accept={VARIANT_IMAGE_TYPES.join(',')} disabled={busy} onChange={(event) => {
             const file = event.target.files[0];
             setUploadedUrl(null);
             setPhoto(null);
@@ -307,10 +368,26 @@ export default function InventoryPanel({ productId: pid, onProductChanged }) {
           </div>
         )}
       {modal?.type === 'variant' && <VariantModal v={modal.v} packagingCost={p.packagingCost ?? p.category?.packagingCost}
-        onClose={() => setModal(null)} onSave={async (f) => { await saveVariant(p.productId, f); toast.success('Đã lưu biến thể'); prod.reload(); }} />}
-      {modal?.type === 'color' && <AddColorModal productId={p.productId} variant={modal.v} colors={colors.data || []} onClose={() => setModal(null)}
+        onClose={() => setModal(null)} onSave={async (f) => {
+          await saveVariant(p.productId, f);
+          toast.success('Đã lưu biến thể');
+          await Promise.all([prod.reload(), onProductChanged()]);
+        }} />}
+      {modal?.type === 'color' && <AddColorModal productId={pid}
+        variant={p?.variants.find((variant) => variant.variantId === modal.v.variantId) ?? modal.v}
+        colors={colors.data || []} onClose={() => setModal(null)}
         onCreateColor={async (hex, name) => { await createColor(hex, name); colors.reload(); }}
-        onSave={async (colorId, stock, imageUrl) => { await setStock(modal.v.variantId, colorId, stock, undefined, imageUrl); toast.success('Đã thêm biến thể'); prod.reload(); }} />}
+        onRenameColor={async (hex, name) => {
+          const saved = await renameColor(hex, name);
+          await Promise.all([colors.refresh(), prod.refresh()]);
+          toast.success('Đã lưu tên màu');
+          return saved;
+        }}
+        onSave={async (colorId, stock, imageUrl) => {
+          await setStock(modal.v.variantId, colorId, stock, undefined, imageUrl);
+          toast.success('Đã thêm biến thể');
+          await Promise.all([prod.refresh(), onProductChanged()]);
+        }} />}
     </div>
   );
 }

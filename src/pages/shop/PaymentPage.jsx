@@ -1,6 +1,8 @@
 import PurchaseHeader from './PurchaseHeader.jsx';
-// [TV1] UC10 – Thanh toán chuyển khoản: xem VietQR, bấm "Tôi đã chuyển khoản" (PENDING/FAILED → WAITING).
-// Trang tự kiểm tra trạng thái mỗi 3 giây (giống polling payment-status trong APINganHang).
+// [TV1] UC10 – Thanh toán chuyển khoản VietQR.
+// Tiền vào tài khoản → SePay gọi webhook backend → paymentStatus tự thành PAID (đơn vẫn PENDING chờ nhân viên xác nhận);
+// trang đọc lại trạng thái mỗi 3 giây.
+// Khách bấm "Tôi đã chuyển khoản" thì trang chờ ngân hàng tối đa WAIT_MS, quá thời gian mới báo nhân viên kiểm tra (WAITING).
 import { useEffect, useState } from 'react';
 import { navigate, Link } from '../../router.jsx';
 import { Icon } from '../../components/Icon.jsx';
@@ -10,11 +12,14 @@ import { useToast } from '../../store/hooks.js';
 import { money } from '../../utils/format.js';
 import { USE_MOCK } from '../../api/http.js';
 
+const WAIT_MS = 2 * 60 * 1000;
+
 export default function PaymentPage({ params }) {
   const toast = useToast();
   const [order, setOrder] = useState(null);
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
+  const [checkingSince, setCheckingSince] = useState(null);
   const currentOrder = order?.orderId === params.orderId ? order : null;
   const ps = currentOrder?.paymentStatus;
   const canPay = currentOrder?.orderStatus === 'PENDING'
@@ -33,18 +38,32 @@ export default function PaymentPage({ params }) {
     return () => { stop = true; clearInterval(t); };
   }, [params.orderId]);
 
-  if (!currentOrder && error) return <div className="container page"><ErrorBox error={error} /></div>;
-  if (!currentOrder) return <Spinner />;
-
-  async function notify() {
+  // Ngân hàng chưa báo về sau WAIT_MS (webhook lỗi / chậm) → chuyển cho nhân viên đối soát
+  async function notifyStaff() {
+    setCheckingSince(null);
     setBusy(true);
     try {
-      const result = await notifyPayment(currentOrder.orderId);
+      const result = await notifyPayment(params.orderId);
       setOrder((previous) => previous?.orderId === result.orderId ? { ...previous, paymentStatus: result.paymentStatus } : previous);
-      toast.success('Đã gửi thông báo. Nhân viên sẽ kiểm tra giao dịch.');
+      toast.info('Chưa nhận được giao dịch từ ngân hàng. Nhân viên sẽ kiểm tra giúp bạn.');
     }
     catch (e) { toast.error(e.message); } finally { setBusy(false); }
   }
+
+  // Webhook xác nhận xong thì canPay thành false; còn chờ thì hẹn giờ chuyển cho nhân viên
+  useEffect(() => {
+    if (!checkingSince) return undefined;
+    if (!canPay) {
+      setCheckingSince(null);
+      if (ps === 'PAID') toast.success('Ngân hàng đã xác nhận thanh toán.');
+      return undefined;
+    }
+    const t = setTimeout(notifyStaff, Math.max(0, checkingSince + WAIT_MS - Date.now()));
+    return () => clearTimeout(t);
+  }, [checkingSince, canPay]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  if (!currentOrder && error) return <div className="container page"><ErrorBox error={error} /></div>;
+  if (!currentOrder) return <Spinner />;
 
   return (
     <div className="container page purchase-page payment-page">
@@ -81,14 +100,16 @@ export default function PaymentPage({ params }) {
             {(ps === 'PENDING' || ps === 'FAILED') && (
               <>
                 {ps === 'FAILED' && <div className="alert alert-danger"><Icon name="alert" size={18} /> Nhân viên chưa thấy tiền về. Vui lòng kiểm tra và chuyển lại, sau đó bấm nút bên dưới.</div>}
-                <button className="btn btn-success btn-lg" disabled={busy} onClick={notify}><Icon name="check" size={18} /> Tôi đã chuyển khoản</button>
+                {checkingSince || busy
+                  ? <div className="alert alert-info"><Icon name="clock" size={18} /> Đang chờ ngân hàng xác nhận giao dịch. Trang sẽ tự cập nhật, bạn không cần tải lại.</div>
+                  : <button className="btn btn-success btn-lg" onClick={() => setCheckingSince(Date.now())}><Icon name="check" size={18} /> Tôi đã chuyển khoản</button>}
               </>
             )}
           </div>
         </div>}
         {!canPay && (
           <div className="card-body">
-            {ps === 'WAITING' ? <div className="alert alert-info"><Icon name="clock" size={18} /> Đã ghi nhận. Nhân viên đang kiểm tra giao dịch.</div>
+            {ps === 'WAITING' ? <div className="alert alert-info"><Icon name="clock" size={18} /> Hệ thống chưa nhận được giao dịch từ ngân hàng. Nhân viên đang kiểm tra, đơn sẽ tự cập nhật khi có kết quả.</div>
               : ps === 'PAID' ? <div className="alert alert-success"><Icon name="check" size={18} /> Đơn hàng đã thanh toán.</div>
               : <p className="muted mb-0">Bạn có thể xem trạng thái mới nhất ở trang chi tiết đơn.</p>}
           </div>

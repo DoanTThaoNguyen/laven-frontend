@@ -10,7 +10,12 @@ function cartLines(response) {
   return response.items.map((item) => ({
     ...item,
     key: `${item.variantId}|${item.colorId}`,
-    product: item.productId ? { productId: item.productId, displayName: item.productName } : null,
+    product: item.productId ? {
+      productId: item.productId,
+      displayName: item.productName,
+      categoryName: item.categoryName,
+      imageUrl: item.imageUrl,
+    } : null,
     variant: { size: item.size },
     color: { name: item.colorName },
     maxQty: item.maxQuantityPerOrder,

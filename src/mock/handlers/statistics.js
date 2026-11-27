@@ -80,7 +80,7 @@ function range(q = {}) {
 // ---------- Dùng chung ----------
 function refundDone(o) {
   const r = db.returnRecords.find((x) => x.orderId === o.orderId);
-  if (!r) return 0;
+  if (r?.returnType !== 'CUSTOMER_RETURN') return 0;
   if (r.status === 'RECEIVED' || (r.returnReason === 'NOT_RECEIVED' && r.status === 'APPROVED')) return r.refundAmount || 0;
   return 0;
 }
@@ -95,45 +95,6 @@ function detailsOf(orderIds) {
   return db.orderDetails.filter((d) => set.has(d.orderId));
 }
 
-function estimateProfit(orders, revenue) {
-  if (!orders.length) return null;
-  let profit = revenue;
-  for (const order of orders) {
-    const lines = detailsOf([order.orderId]);
-    if (!lines.length || !Number.isFinite(order.shippingFee)) return null;
-    const record = db.returnRecords.find((r) => r.orderId === order.orderId
-      && r.returnType === 'CUSTOMER_RETURN' && r.status === 'RECEIVED');
-    const returnFee = record ? record.returnShippingCost : 0;
-    if (!Number.isFinite(returnFee)) return null;
-    profit -= order.shippingFee + returnFee;
-
-    for (const line of lines) {
-      const variant = byId.variant(line.variantId);
-      const product = byId.product(variant?.productId);
-      const cost = variant?.originalPrice ?? product?.originalPrice;
-      const packaging = byId.category(product?.categoryId)?.packagingCost;
-      if (![line.quantity, cost, packaging].every(Number.isFinite)) return null;
-      const returned = record && db.returnItems.find((item) => item.orderId === order.orderId
-        && item.variantId === line.variantId && item.colorId === line.colorId);
-
-      let recovered = 0;
-      if (returned && record.returnReason === 'WRONG_ITEM') {
-        recovered = returned.quantity;
-        const damaged = returned.damagedQuantity ?? 0;
-        if (damaged > 0) {
-          const wrongVariant = byId.variant(returned.receivedVariantId);
-          const wrongCost = wrongVariant?.originalPrice ?? byId.product(wrongVariant?.productId)?.originalPrice;
-          if (!Number.isFinite(wrongCost)) return null;
-          profit -= damaged * wrongCost;
-        }
-      } else if (returned && !['MANUFACTURER_DEFECT', 'NOT_RECEIVED'].includes(record.returnReason)) {
-        recovered = returned.quantity - (returned.damagedQuantity ?? 0);
-      }
-      profit -= (line.quantity * packaging) + (Math.max(0, line.quantity - recovered) * cost);
-    }
-  }
-  return profit;
-}
 function productInfo(productId) {
   const p = byId.product(productId);
   const c = p && byId.category(p.categoryId);
@@ -197,7 +158,8 @@ export async function getDashboard() {
   for (let i = 5; i >= 0; i--) {
     const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
     const m = ymd(d).slice(0, 7);
-    const os = db.orders.filter((o) => day(o.finalizedAt).startsWith(m));
+    const os = db.orders.filter((o) => day(o.finalizedAt).startsWith(m)
+      && ['COMPLETED', 'RETURNED'].includes(o.orderStatus));
     revenue.push({ key: m, label: `T${d.getMonth() + 1}`, revenue: sum(os, (o) => o.totalAmount - refundDone(o)), orders: os.length });
   }
 
@@ -223,8 +185,7 @@ export async function getDashboard() {
       returnInTransit: db.returnRecords.filter((r) => r.status === 'IN_TRANSIT').length,
     },
     today: { orders: todayOrders.length, amount: todayAmount, customers: todayCustomers.length, revenueDelta: todayAmount - yesterdayAmount },
-    month: { revenue: monthRevenue, orders: finalizedMonth.length,
-      estimatedProfit: estimateProfit(finalizedMonth, monthRevenue) },
+    month: { revenue: monthRevenue, orders: finalizedMonth.length },
     provisional: sum(db.orders.filter((o) => o.orderStatus === 'COMPLETED' && !o.finalizedAt), (o) => o.totalAmount),
     revenue,
     byStatus,

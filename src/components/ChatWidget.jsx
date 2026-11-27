@@ -7,13 +7,13 @@ import { useChatConnection } from '../store/useChatConnection.js';
 import { ErrorBox } from './ui.jsx';
 import { navigate } from '../router.jsx';
 
-const senderLabels = { CUSTOMER: 'Khách hàng', STAFF: 'Nhân viên', ADMIN: 'Quản trị viên' };
-
-export function MessageList({ messages, meId, customerId, customerName, staffView = false, empty, historyControls }) {
+function MessageList({ messages, customerId, staffView, empty, historyControls, seenThrough, sending }) {
   const ref = useRef(null);
   const lastLayout = useRef(null);
   const firstId = messages[0]?.id;
   const lastId = messages.at(-1)?.id;
+  const isOutgoing = ({ nguoiGuiId }) => staffView ? nguoiGuiId !== customerId : nguoiGuiId === customerId;
+  const lastOutgoingId = messages.findLast(isOutgoing)?.id;
   useLayoutEffect(() => {
     const body = ref.current;
     const previous = lastLayout.current;
@@ -28,15 +28,28 @@ export function MessageList({ messages, meId, customerId, customerName, staffVie
     <div className="chat-body" ref={ref}>
       {historyControls}
       {messages.length === 0 && <div className="center muted small" style={{ margin: 'auto' }}>{empty}</div>}
-      {messages.map((m) => {
-        const fromCustomer = m.nguoiGuiId === customerId;
-        const outgoing = staffView ? !fromCustomer : m.nguoiGuiId === meId;
-        const senderName = (fromCustomer && customerName) || senderLabels[m.senderRole]
-          || (fromCustomer ? 'Khách hàng' : 'Nhân viên');
+      {messages.map((m, index) => {
+        const outgoing = isOutgoing(m);
+        const next = messages[index + 1];
+        const minute = m.guiLuc.slice(0, 16);
+        const senderChanged = Boolean(next) && m.nguoiGuiId !== next.nguoiGuiId;
+        const showMinute = minute !== next?.guiLuc.slice(0, 16) || senderChanged;
+        const showReceipt = !sending && m.id === lastOutgoingId;
+        const showSender = staffView && outgoing && Boolean(m.nguoiGuiId);
+        const showMeta = showMinute || showReceipt;
         return (
-          <div key={m.id} className={`msg ${outgoing ? 'me' : 'them'}`}>
-            {m.noiDung}
-            <div className="meta">{senderName} · {m.guiLuc}</div>
+          <div key={m.id} className={`chat-message ${outgoing ? 'outgoing' : 'incoming'}`}>
+            <div className={`msg ${outgoing ? 'me' : 'them'}`}>{m.noiDung}</div>
+            {showMeta && (
+              <div className="chat-message-meta">
+                {showSender && <span>{m.nguoiGuiId}</span>}
+                {showMinute && <span>{showSender ? ' · ' : ''}{minute}</span>}
+                {showReceipt && <span aria-live="polite">
+                  {(showSender || showMinute) && ' · '}
+                  {m.id <= seenThrough ? 'Đã xem' : 'Đã gửi'}
+                </span>}
+              </div>
+            )}
           </div>
         );
       })}
@@ -44,7 +57,7 @@ export function MessageList({ messages, meId, customerId, customerName, staffVie
   );
 }
 
-export function ChatInput({ onSend }) {
+function ChatInput({ onSend }) {
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
   const [error, setError] = useState(null);
@@ -73,15 +86,37 @@ export function ChatInput({ onSend }) {
   );
 }
 
+export function ChatThread({ client, customerId, messages, staffView = false, empty, historyControls }) {
+  const [receipt, setReceipt] = useState(null);
+  const [sending, setSending] = useState(false);
+  useEffect(() => client.subscribePeerReadCursor(customerId, (id) => {
+    setReceipt({ client, customerId, id });
+  }), [client, customerId]);
+
+  const seenThrough = receipt?.client === client && receipt?.customerId === customerId ? receipt.id : '';
+  async function send(text) {
+    setSending(true);
+    try {
+      await client.sendMessage(customerId, text);
+    } finally {
+      setSending(false);
+    }
+  }
+
+  return (
+    <>
+      <MessageList messages={messages} customerId={customerId} staffView={staffView} empty={empty}
+        historyControls={historyControls} seenThrough={seenThrough} sending={sending} />
+      <ChatInput onSend={send} />
+    </>
+  );
+}
+
 function CustomerChat({ user, client, error, messages }) {
   if (error) return <div className="chat-body"><ErrorBox error={error} /></div>;
   if (!client || !messages) return <div className="chat-body muted" role="status">Đang kết nối chat…</div>;
-  return (
-    <>
-      <MessageList messages={messages} meId={user.userId} customerId={user.userId} empty="Xin chào! Bạn cần LAVEN tư vấn sản phẩm nào?" />
-      <ChatInput onSend={(text) => client.sendMessage(user.userId, text)} />
-    </>
-  );
+  return <ChatThread client={client} customerId={user.userId} messages={messages}
+    empty="Xin chào! Bạn cần LAVEN tư vấn sản phẩm nào?" />;
 }
 
 function ShopChat({ user }) {

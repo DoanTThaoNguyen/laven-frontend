@@ -101,16 +101,18 @@ export async function getFeaturedProducts(category) {
       .sort((a, b) => a.productName.localeCompare(b.productName, 'vi') || a.productId.localeCompare(b.productId))
       .slice(0, 5).map((product) => ({
       ...product, soldCount: sold.get(product.productId) ?? 0,
+      score: 0, viewCount: 0, addToCartCount: 0, purchaseCount: 0,
       featuredSize: product.variants?.find((variant) => variant.colors?.some((color) => color.stock > 0))?.size,
     }));
   }
   const ids = category ? resolveCatalogCategory(category, await getCategories()).ids : [undefined];
   const lists = await Promise.all(ids.map((categoryId) => http.get('/api/public/products/featured', { params: { categoryId } })));
-  if (lists.length === 1) return lists[0].map(({ product, size, soldCount }) => ({ ...presentProduct(product), featuredSize: size, soldCount }));
-  return lists.flat().sort((a, b) => b.score - a.score
+  const ranked = lists.length === 1 ? lists[0] : lists.flat().sort((a, b) => b.score - a.score
     || a.product.productName.localeCompare(b.product.productName, 'vi')
-    || a.product.productId.localeCompare(b.product.productId))
-    .slice(0, 5).map(({ product, size, soldCount }) => ({ ...presentProduct(product), featuredSize: size, soldCount }));
+    || a.product.productId.localeCompare(b.product.productId)).slice(0, 5);
+  return ranked.map(({ product, size, score, soldCount, viewCount, addToCartCount, purchaseCount }) => ({
+    ...presentProduct(product), featuredSize: size, score, soldCount, viewCount, addToCartCount, purchaseCount,
+  }));
 }
 
 let pendingCategories;

@@ -25,7 +25,13 @@ export function toCartLines(res) {
     maxQty: it.maxQuantityPerOrder || 5,
     unavailable: !it.available,           // ngừng bán / hết hàng / không có màu này
     warning: it.warning || null,          // có thể có cảnh báo dù vẫn mua được (số lượng bị cắt)
-    product: { productId: it.productId, productName: it.productName, displayName: it.productName || 'Sản phẩm không còn tồn tại' },
+    product: {
+      productId: it.productId,
+      productName: it.productName,
+      displayName: it.productName || 'Sản phẩm không còn tồn tại',
+      categoryName: it.categoryName,
+      imageUrl: it.imageUrl,
+    },
     color: { colorId: it.colorId, name: it.colorName || it.colorId },
     variant: { variantId: it.variantId, size: it.size },
   }));

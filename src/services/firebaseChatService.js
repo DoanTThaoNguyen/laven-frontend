@@ -102,23 +102,29 @@ export async function connectFirebaseChat(userId) {
         });
         return () => { stopRemote(); stopLocal(); };
       },
+      subscribePeerReadCursor(customerId, callback) {
+        const path = senderRole === 'CUSTOMER' ? `${staffCursorsPath}/${customerId}`
+          : `chatReadCursors/${customerId}/${customerId}`;
+        return onValue(ref(database, path), (snapshot) => callback(snapshot.val() ?? ''), () => callback(''));
+      },
       advanceReadCursor: advanceCursor,
-      subscribeConversations(callback, onError, { before, includeCustomers = true } = {}) {
+      subscribeConversations(callback, onError, { before, includeCustomers = true, messageLimit = 1 } = {}) {
         let ids;
         let cursors;
         let active = true;
         let refreshing = false;
         const requested = new Set();
-        const previews = new Map();
+        const recentByCustomer = new Map();
         const subscriptions = new Map();
         const emit = () => {
-          if (!active || !ids || !cursors || ids.some((id) => !previews.has(id))) return;
+          if (!active || !ids || !cursors || ids.some((id) => !recentByCustomer.has(id))) return;
           const conversations = ids.flatMap((customerId) => {
-            const last = previews.get(customerId);
+            const recentMessages = recentByCustomer.get(customerId);
+            const last = recentMessages.at(-1);
             if (!last) return [];
             const readThrough = cursors[customerId] ?? '';
             const unread = Number(last.nguoiGuiId === customerId && last.id > readThrough);
-            return [{ customerId, customer: customers.get(customerId), last, unread }];
+            return [{ customerId, customer: customers.get(customerId), last, unread, readThrough, recentMessages }];
           });
           callback(conversations, ids.length === 10 ? ids[0] : null);
         };
@@ -133,13 +139,13 @@ export async function connectFirebaseChat(userId) {
               if (ids.includes(id)) continue;
               stop();
               subscriptions.delete(id);
-              previews.delete(id);
+              recentByCustomer.delete(id);
             }
             for (const id of ids) {
               if (subscriptions.has(id)) continue;
-              const preview = query(messagesRef(id), orderByKey(), limitToLast(1));
-              subscriptions.set(id, onValue(preview, (snapshot) => {
-                previews.set(id, messagesFrom(snapshot.val()).at(-1));
+              const recent = query(messagesRef(id), orderByKey(), limitToLast(messageLimit));
+              subscriptions.set(id, onValue(recent, (snapshot) => {
+                recentByCustomer.set(id, messagesFrom(snapshot.val()));
                 emit();
               }, onError));
             }

@@ -2298,6 +2298,22 @@ INSERT INTO `return_items` (`damagedQuantity`, `inspectionNote`, `quantity`, `co
 (0, NULL, 1, '#FFC0CB', 'ORD2099100200000106', NULL, NULL, 'VAR2026092716432802'),
 (0, 'Đã kiểm đếm', 1, '#FFC0CB', 'ORD2099100200000107', '#FFC0CB', 'VAR2026091106293842', 'VAR2026091106293842');
 
+-- V3: Khong nhan duoc hang ap dung cho tat ca dong san pham cua don da duyet.
+INSERT INTO `return_items`
+  (`damagedQuantity`, `inspectionNote`, `quantity`, `colorId`, `orderId`, `receivedColorId`, `receivedVariantId`, `variantId`)
+SELECT 0, NULL, d.quantity, d.colorId, d.orderId, NULL, NULL, d.variantId
+FROM `return_records` r
+JOIN `orders` o ON o.orderId = r.orderId
+JOIN `order_details` d ON d.orderId = r.orderId
+WHERE r.returnType = 'CUSTOMER_RETURN'
+  AND r.returnReason = 'NOT_RECEIVED'
+  AND r.status = 'APPROVED'
+  AND o.orderStatus = 'RETURNED'
+  AND NOT EXISTS (
+    SELECT 1 FROM `return_items` i
+    WHERE i.orderId = d.orderId AND i.variantId = d.variantId AND i.colorId = d.colorId
+  );
+
 INSERT INTO `return_evidences` (`returnEvidenceId`, `mediaUrl`, `orderId`) VALUES
 ('EVD2099100600000013', 'https://demo.laven.invalid/kiem-hang/ORD2099100200000013.mp4', 'ORD2099100200000013'),
 ('EVD2099100600000014', 'https://demo.laven.invalid/kiem-hang/ORD2099100200000014.mp4', 'ORD2099100200000014'),

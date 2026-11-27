@@ -5,17 +5,21 @@ import { useState } from 'react';
 import { Link } from '../../router.jsx';
 import AdminLayout from '../../layouts/AdminLayout.jsx';
 import { Icon } from '../../components/Icon.jsx';
-import { useAsync, Spinner, ErrorBox, OrderStatusBadge, PaymentBadge } from '../../components/ui.jsx';
-import { BarChart, short } from '../../components/Charts.jsx';
-import { getDashboard } from '../../services/dashboardService.js';
-import { fmtDateTime, money } from '../../utils/format.js';
-import DashboardSales from './DashboardSales.jsx';
+import { useAsync, Spinner, ErrorBox } from '../../components/ui.jsx';
+import { BarChart } from '../../components/Charts.jsx';
+import { getDashboard, getDashboardSales } from '../../services/dashboardService.js';
+import { money } from '../../utils/format.js';
+import DashboardSales, { CategoryRevenueCard } from './DashboardSales.jsx';
 
 export default function DashboardPage() {
   const [refreshKey, setRefreshKey] = useState(0);
+  const [period, setPeriod] = useState('MONTH');
   const reload = () => setRefreshKey((k) => k + 1);
   const { data: s, loading, error } = useAsync(() => getDashboard(), [refreshKey]);
+  const sales = useAsync(() => getDashboardSales(period), [period, refreshKey]);
 
+  const now = new Date();
+  const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
   const revenueDelta = s?.today?.revenueDelta;
   const comparison = revenueDelta == null ? null : revenueDelta === 0
     ? 'Bằng hôm qua'
@@ -30,7 +34,6 @@ export default function DashboardPage() {
     ['Chờ hoàn tiền', s?.todo?.refundPending, '/admin/orders?paymentStatus=REFUND_PENDING', 'Chuyển khoản hoàn cho khách', 'danger'],
   ].filter(([, count]) => count > 0);
   const soonOutOfStock = s?.outOfStockCount == null ? null : s.lowStockCount - s.outOfStockCount;
-  const recentOrders = s?.recentOrders?.slice(0, 5) ?? [];
 
   return (
     <AdminLayout
@@ -65,7 +68,7 @@ export default function DashboardPage() {
                   {comparison && <div className="d bold">{comparison}</div>}
                 </div>
 
-                <Link to="/admin/orders" className="card stat-card" style={{ display: 'block' }}>
+                <Link to={`/admin/orders?from=${today}&to=${today}`} className="card stat-card" style={{ display: 'block' }}>
                   <div className="k">
                     <span className="stat-icon" style={{ background: 'var(--info-soft)', color: 'var(--info)' }}>
                       <Icon name="receipt" size={18} />
@@ -80,12 +83,8 @@ export default function DashboardPage() {
               <div className="card stat-card">
                 <div className="k"><span className="stat-icon"><Icon name="trend" size={18} /></span>Doanh thu tháng này (đơn hàng đã chốt)</div>
                 <div className="v">{money(s.month.revenue)}</div>
-                <div className="d">{s.month.orders} đơn · tạm tính thêm {short(s.provisional)} đang trong hạn trả hàng</div>
-                <div className="d" title="Doanh thu sau hoàn tiền trừ giá vốn sau khi thu hồi hàng, chi phí đóng gói và phí giao, phí trả hàng ghi trong hệ thống.">
-                  Lãi từ đơn đã chốt (ước tính) · <strong>{s.month.estimatedProfit == null
-                    ? (s.month.orders ? 'Thiếu dữ liệu chi phí' : 'Chưa có đơn đã chốt')
-                    : money(s.month.estimatedProfit)}</strong>
-                </div>
+                <div className="d">{s.month.orders} đơn đã chốt</div>
+                <div className="d">Doanh thu tạm tính · <strong>{money(s.provisional)}</strong></div>
                 <div className="mt-16"><BarChart mini data={s.revenue.map((r) => ({ key: r.key, label: r.label, value: r.revenue, title: `${r.label}: ${money(r.revenue)} · ${r.orders} đơn` }))} /></div>
                 <Link to="/admin/statistics?tab=revenue" className="d">Xem thống kê doanh thu chi tiết →</Link>
               </div>
@@ -117,39 +116,12 @@ export default function DashboardPage() {
               <div className="d">{soonOutOfStock == null ? 'Biến thể–màu còn tối đa 5 sản phẩm' : `${soonOutOfStock} biến thể–màu sắp hết · ${s.outOfStockCount} biến thể–màu hết hàng`}</div>
               <div className="d">Xem sản phẩm cần kiểm kho →</div>
             </Link>
-          <section className="card dashboard-recent-orders" aria-labelledby="dashboard-recent-orders">
-            <div className="card-header">
-              <h3 id="dashboard-recent-orders">Đơn hàng gần đây</h3>
-              <Link to="/admin/orders" aria-label="Xem tất cả đơn hàng" className="btn btn-outline btn-sm">Xem tất cả</Link>
-            </div>
-            {recentOrders.length ? (
-              <div className="table-wrap">
-                <table className="table">
-                  <thead><tr>
-                    <th scope="col">Mã đơn</th>
-                    <th scope="col" className="dashboard-order-date">Thời gian đặt</th>
-                    <th scope="col" className="num">Tổng tiền</th>
-                    <th scope="col">Trạng thái đơn</th>
-                    <th scope="col">Thanh toán</th>
-                  </tr></thead>
-                  <tbody>{recentOrders.map((order) => (
-                    <tr key={order.orderId}>
-                      <td><Link className="dashboard-order-link" to={`/admin/orders/${encodeURIComponent(order.orderId)}`}>{order.orderId}</Link></td>
-                      <td className="dashboard-order-date">{fmtDateTime(order.createdAt)}</td>
-                      <td className="dashboard-order-total">{money(order.totalAmount)}</td>
-                      <td><OrderStatusBadge s={order.orderStatus} /></td>
-                      <td><PaymentBadge s={order.paymentStatus} /></td>
-                    </tr>
-                  ))}</tbody>
-                </table>
-              </div>
-            ) : <div className="card-body muted">Chưa có đơn hàng.</div>}
-          </section>
+            <CategoryRevenueCard {...sales} />
             </div>
           </div>
           </>
         )}
-        <DashboardSales refreshKey={refreshKey} />
+        <DashboardSales period={period} onPeriodChange={setPeriod} sales={sales} refreshKey={refreshKey} />
       </div>
     </AdminLayout>
   );

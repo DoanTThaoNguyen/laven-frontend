@@ -26,6 +26,7 @@ export const routes = [
   ['POST', '/api/auth/change-password', ({ body }) => auth.changePassword(body)],
   ['GET', '/api/users/me', () => auth.getMe()],
   ['PUT', '/api/users/me', ({ body }) => auth.updateMe(body)],
+  ['POST', '/api/users/me/email', ({ body }) => auth.requestEmailChange(body)],
   ['GET', '/api/dev/demo-accounts', () => auth.demoAccounts()], // chỉ có ở mock
 
   // ---------- Công khai ----------

@@ -13,6 +13,8 @@ export const refresh = (refreshToken) => http.post('/api/auth/refresh', { refres
 
 export const getMe = () => http.get('/api/users/me');
 export const updateMe = (body) => http.put('/api/users/me', body);
+/** Đổi email (mọi role): backend gửi link xác thực tới email mới; email chỉ đổi khi bấm link */
+export const requestEmailChange = (body) => http.post('/api/users/me/email', body); // { newEmail, currentPassword }
 
 /** Chỉ có khi chạy dữ liệu mẫu (VITE_USE_MOCK=true) */
 export const getDemoAccounts = () => http.get('/api/dev/demo-accounts');

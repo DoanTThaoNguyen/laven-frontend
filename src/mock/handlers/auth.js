@@ -102,6 +102,19 @@ export async function updateMe(data) {
   return toUserResponse(u);
 }
 
+/** POST /api/users/me/email  body: { newEmail, currentPassword }  (ChangeEmailRequest)
+ *  Mock không gửi mail và không đổi email, chỉ kiểm tra giống backend rồi trả thông báo. */
+export async function requestEmailChange({ newEmail, currentPassword }) {
+  const me = currentUser();
+  if (!me) fail(401, 'Chưa đăng nhập hoặc phiên đăng nhập đã hết hạn');
+  const email = String(newEmail || '').trim().toLowerCase();
+  if (!GMAIL.test(email)) fail(400, 'Email không hợp lệ');
+  if (email === byId.user(me.userId).email.toLowerCase()) fail(400, 'Email mới phải khác email hiện tại');
+  if (!currentPassword) fail(400, 'Mật khẩu hiện tại không đúng');
+  if (db.users.some((u) => u.email.toLowerCase() === email)) fail(409, 'Email đã được sử dụng');
+  return { message: 'Đã gửi link xác thực tới email mới. Vui lòng kiểm tra hộp thư (link có hiệu lực 30 phút)' };
+}
+
 /** Tài khoản mẫu để đăng nhập nhanh khi demo giao diện */
 export function demoAccounts() {
   const admin = db.users.find((u) => u.role === 'ADMIN' && u.status);

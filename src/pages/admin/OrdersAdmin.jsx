@@ -116,8 +116,8 @@ export function AdminOrdersPage({ query }) {
   }
 
   return <AdminLayout title="Đơn hàng">
-    {/* 3 cột × 3 hàng: 8 ô lọc + ô nút */}
-    <form key={key} className="card toolbar mb-16 admin-record-filters" style={{ '--filter-cols': 3 }} onSubmit={filter}>
+    {/* 5 cột × 2 hàng: 9 ô lọc + ô nút */}
+    <form key={key} className="card toolbar mb-16 admin-record-filters" style={{ '--filter-cols': 5 }} onSubmit={filter}>
       <label className="field"><span className="label">Mã đơn</span><input className="input" name="orderId" defaultValue={query.orderId} placeholder="ORD…" /></label>
       <label className="field"><span className="label">Tên khách hàng</span><input className="input" name="customerName" defaultValue={query.customerName} /></label>
       <ProductPicker value={query.products} />
@@ -126,6 +126,12 @@ export function AdminOrdersPage({ query }) {
       <StatusSelect label="Phương thức" name="paymentMethod" value={query.paymentMethod} values={PAYMENT_METHOD} />
       <RangeField label="Ngày đặt" type="date" query={query} fromName="from" toName="to" />
       <RangeField label="Tổng tiền (đ)" query={query} fromName="minTotal" toName="maxTotal" />
+      <label className="field"><span className="label">Sắp xếp theo ngày đặt</span>
+        <select className="select" name="sort" defaultValue={query.sort || ''}>
+          <option value="">Mới nhất trước</option>
+          <option value="oldest">Cũ nhất trước</option>
+        </select>
+      </label>
       <FilterActions resetTo="/admin/orders" />
     </form>
     {picked.length > 0 && <div className="card card-body row-between wrap mb-16">

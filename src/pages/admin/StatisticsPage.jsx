@@ -1,5 +1,5 @@
 // [TV2] UC31 – THỐNG KÊ (quy trình 17) theo tháng – khớp GET /api/staff/statistics?year=&month=&top=
-// Tab: Doanh thu · Sắp hết hàng · Sản phẩm bán chạy. Tháng + tab lưu trên URL (#/admin/statistics?tab=revenue&ym=2026-11&top=10)
+// Tab: Doanh thu · Tồn kho (tổng theo danh mục + sắp hết) · Sản phẩm bán chạy · Khuyến mãi. Tháng + tab lưu trên URL (#/admin/statistics?tab=revenue&ym=2026-11&top=10)
 // Doanh thu chỉ tính đơn đã CHỐT SỔ trong tháng (finalizedAt): Σ(totalAmount − refundAmount).
 import { Link, navigate, buildQuery } from '../../router.jsx';
 import AdminLayout from '../../layouts/AdminLayout.jsx';
@@ -11,9 +11,11 @@ import { money, todayStr, ORDER_STATUS, RETURN_TYPE } from '../../utils/format.j
 
 const TABS = [
   { id: 'revenue', label: 'Doanh thu', icon: 'trend' },
-  { id: 'stock', label: 'Sắp hết hàng', icon: 'layers' },
+  { id: 'stock', label: 'Tồn kho', icon: 'layers' },
   { id: 'best', label: 'Sản phẩm bán chạy', icon: 'award' },
+  { id: 'promo', label: 'Khuyến mãi', icon: 'tag' },
 ];
+const APPLY_TYPE = { PRODUCT: 'Giảm sản phẩm', ORDER: 'Mã giảm đơn', SHIPPING: 'Mã giảm phí ship' };
 const LOW_STOCK_THRESHOLD = 5; // cố định ở backend (StatisticsService)
 const PALETTE = ['var(--navy-700)', 'var(--accent)', 'var(--success)', 'var(--info)', 'var(--warning)', 'var(--danger)', 'var(--navy-400)', 'var(--text-muted)'];
 
@@ -46,7 +48,7 @@ export default function StatisticsPage({ query }) {
           ))}
         </div>
         {tab === 'stock' ? (
-          <div className="period-bar small muted"><Icon name="info" size={16} /> Tồn kho tính tại thời điểm hiện tại: các biến thể – màu còn ≤ {LOW_STOCK_THRESHOLD} sản phẩm, chỉ tính sản phẩm đang bán.</div>
+          <div className="period-bar small muted"><Icon name="info" size={16} /> Tồn kho tính tại thời điểm hiện tại, chỉ tính sản phẩm và danh mục đang bán. Sắp hết: biến thể – màu còn ≤ {LOW_STOCK_THRESHOLD} sản phẩm.</div>
         ) : (
           <div className="period-bar">
             <Icon name="clock" size={16} />
@@ -68,8 +70,9 @@ export default function StatisticsPage({ query }) {
       {q.loading ? <Spinner /> : q.error ? <ErrorBox error={q.error} /> : (
         <>
           {tab === 'revenue' && <RevenueTab s={q.data} ym={ym} />}
-          {tab === 'stock' && <LowStockTab list={q.data.lowStocks || []} />}
+          {tab === 'stock' && <StockTab byCategory={q.data.stockByCategory || []} list={q.data.lowStocks || []} />}
           {tab === 'best' && <BestSellerTab list={q.data.bestSellers || []} ym={ym} top={top} />}
+          {tab === 'promo' && <PromotionTab p={q.data.promotionSummary} ym={ym} />}
         </>
       )}
     </AdminLayout>
@@ -144,11 +147,40 @@ function RevenueTab({ s, ym }) {
   );
 }
 
-// ======================= SẮP HẾT HÀNG =======================
-function LowStockTab({ list }) {
+// ======================= TỒN KHO =======================
+function StockTab({ byCategory, list }) {
   const out = list.filter((x) => x.stock <= 0).length;
+  const total = byCategory.reduce((a, c) => a + c.totalStock, 0);
   return (
     <div className="stack" style={{ gap: 16 }}>
+      <div className="card">
+        <div className="card-header"><h3>Tồn kho theo danh mục</h3><span className="muted small">tổng {num(total)} sản phẩm trong kho</span></div>
+        {!byCategory.length ? <div className="card-body"><Empty icon="box" title="Chưa có dữ liệu tồn kho" /></div> : (
+          <>
+            <div className="card-body">
+              <HBarList total={total} items={byCategory.map((c, i) => ({
+                key: c.categoryId, label: c.categoryName, value: c.totalStock, text: `${num(c.totalStock)} sp`, color: PALETTE[i % PALETTE.length],
+              }))} />
+            </div>
+            <table className="table">
+              <thead><tr><th>Danh mục</th><th className="right">Tổng tồn kho</th><th className="right">Số biến thể – màu</th><th className="right">Sắp hết</th><th className="right">Đã hết</th></tr></thead>
+              <tbody>
+                {byCategory.map((c) => (
+                  <tr key={c.categoryId}>
+                    <td className="bold">{c.categoryName}</td>
+                    <td className="right bold">{num(c.totalStock)}</td>
+                    <td className="right">{num(c.variantColorCount)}</td>
+                    <td className="right">{c.lowStockCount ? <Badge tone="warning">{num(c.lowStockCount)}</Badge> : 0}</td>
+                    <td className="right">{c.outOfStockCount ? <Badge tone="danger">{num(c.outOfStockCount)}</Badge> : 0}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </>
+        )}
+      </div>
+
+      <h3 className="mb-0">Sắp hết hàng</h3>
       <div className="grid-3">
         <Kpi icon="layers" label={`Biến thể – màu còn ≤ ${LOW_STOCK_THRESHOLD}`} value={num(list.length)} sub="nên nhập thêm hàng" />
         <Kpi icon="alert" tone="danger" label="Đã hết hàng" value={num(out)} sub="tồn kho = 0" />
@@ -210,6 +242,46 @@ function BestSellerTab({ list, ym, top }) {
             <div className="stat-note">Tính trên các đơn chốt sổ trong {monthLabel(ym)}; chỉ trừ hàng của phiếu khách trả đã nhận (hoặc "không nhận được hàng" đã duyệt).</div>
           </>
         )}
+      </div>
+    </div>
+  );
+}
+
+// ======================= KHUYẾN MÃI =======================
+function PromotionTab({ p, ym }) {
+  if (!p) return <div className="card"><Empty icon="tag" title="Backend chưa trả dữ liệu khuyến mãi" /></div>;
+  const codes = p.topCodes || [];
+  const activeTotal = p.activeProductPromotionCount + p.activeOrderCodeCount + p.activeShippingCodeCount;
+  const moneyTotal = p.orderDiscountTotal + p.shippingDiscountTotal;
+  return (
+    <div className="stack" style={{ gap: 16 }}>
+      <div className="grid-4">
+        <Kpi icon="tag" label="Chương trình / mã đang hiệu lực" value={num(activeTotal)}
+          sub={`${num(p.activeProductPromotionCount)} giảm SP · ${num(p.activeOrderCodeCount)} mã đơn · ${num(p.activeShippingCodeCount)} mã ship`} />
+        <Kpi icon="receipt" tone="accent" label={`Giảm bằng mã đơn ${monthLabel(ym)}`} value={money(p.orderDiscountTotal)} sub={`${pct(p.orderDiscountTotal, moneyTotal)} tổng tiền mã`} />
+        <Kpi icon="truck" tone="info" label={`Giảm phí ship ${monthLabel(ym)}`} value={money(p.shippingDiscountTotal)} sub={`${pct(p.shippingDiscountTotal, moneyTotal)} tổng tiền mã`} />
+        <Kpi icon="gift" tone="success" label="Sản phẩm được giảm giá" value={`${num(p.productDiscountedQuantity)} sp`} sub={`trong ${num(p.productDiscountedOrderCount)} đơn`} />
+      </div>
+
+      <div className="card">
+        <div className="card-header"><h3>Mã được dùng nhiều nhất</h3><span className="muted small">{monthLabel(ym)}</span></div>
+        {!codes.length ? <div className="card-body"><Empty icon="tag" title={`Chưa có đơn dùng mã trong ${monthLabel(ym)}`} /></div> : (
+          <table className="table">
+            <thead><tr><th>#</th><th>Mã</th><th>Loại</th><th className="right">Lượt dùng</th><th className="right">Tổng tiền giảm</th></tr></thead>
+            <tbody>
+              {codes.map((c, i) => (
+                <tr key={c.promotionId}>
+                  <td className="bold">{i + 1}</td>
+                  <td><span className="bold mono small">{c.code || '—'}</span><div className="xs muted">{c.name}</div></td>
+                  <td className="small">{APPLY_TYPE[c.applyType] || c.applyType}</td>
+                  <td className="right">{num(c.usageCount)}</td>
+                  <td className="right bold">{money(c.discountTotal)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+        <div className="stat-note">Tính các đơn đặt trong {monthLabel(ym)}, không tính đơn đã hủy. Số tiền lấy theo giá trị lưu trong đơn lúc đặt. Giảm theo sản phẩm chỉ đếm số lượng vì đơn hàng chỉ lưu giá sau giảm.</div>
       </div>
     </div>
   );

@@ -13,11 +13,34 @@ import { fmtDate, money, ROLE, APPLY_TYPE } from '../../utils/format.js';
 export function ProfilePage({ inAdmin }) {
   const me = useAsync(() => getMe(), []);
   const ships = useAsync(() => getShipCosts(), []);
-  const { setUser } = useAuth();
+  const { user, setUser } = useAuth();
   const toast = useToast();
   const [f, setF] = useState(null);
   const [busy, setBusy] = useState(false);
   useEffect(() => { if (me.data) setF({ ...me.data }); }, [me.data]);
+
+  // Đổi email được xác nhận ở tab khác (bấm link trong mail). Khi quay lại tab này,
+  // tự lấy lại hồ sơ: email đổi thì cập nhật ô Email + Redux, KHÔNG ghi đè các ô đang sửa dở.
+  useEffect(() => {
+    let alive = true;
+    const syncEmail = async () => {
+      if (document.visibilityState !== 'visible') return;
+      try {
+        const fresh = await getMe();
+        if (!alive) return;
+        setF((cur) => (cur && cur.email !== fresh.email ? { ...cur, email: fresh.email } : cur));
+        if (user && user.email !== fresh.email) setUser({ ...user, email: fresh.email });
+      } catch { /* bỏ qua: lỗi mạng tạm thời */ }
+    };
+    window.addEventListener('focus', syncEmail);
+    document.addEventListener('visibilitychange', syncEmail);
+    return () => {
+      alive = false;
+      window.removeEventListener('focus', syncEmail);
+      document.removeEventListener('visibilitychange', syncEmail);
+    };
+  }, [user, setUser]);
+
   if (!f) return <AccountShell inAdmin={inAdmin}><Spinner /></AccountShell>;
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
 
@@ -28,7 +51,8 @@ export function ProfilePage({ inAdmin }) {
       // UpdateProfileRequest: chỉ gửi các trường được sửa (không gửi email, role, status)
       const { phone, fullName, addressLine, ward, city, dateOfBirth, gender } = f;
       const u = await updateMe({ phone, fullName, addressLine, ward, city, dateOfBirth: dateOfBirth || null, gender: gender || null });
-      setUser(u); // cập nhật Redux + phiên đã lưu
+      setUser(u); // cập nhật Redux + phiên đã lưu (tên trên thanh đầu trang đổi ngay)
+      setF({ ...u }); // hiện lại đúng dữ liệu server vừa lưu, không cần tải lại trang
       toast.success('Đã cập nhật thông tin');
     } catch (x) { toast.error(x.message); } finally { setBusy(false); }
   }
@@ -70,10 +94,15 @@ export function ProfilePage({ inAdmin }) {
  */
 function ChangeEmailCard({ currentEmail }) {
   const toast = useToast();
-  const [f, setF] = useState({ newEmail: '', currentPassword: '' });
+  // Ô "Email mới" điền sẵn email hiện tại để sửa trực tiếp; email hiện tại đổi (sau khi bấm link) thì ô đổi theo
+  const [f, setF] = useState({ newEmail: currentEmail || '', currentPassword: '' });
   const [err, setErr] = useState('');
   const [sentTo, setSentTo] = useState('');
   const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    setF((cur) => ({ ...cur, newEmail: currentEmail || '' }));
+    setSentTo((s) => (s && s === String(currentEmail || '').toLowerCase() ? '' : s)); // đã đổi xong thì ẩn thông báo chờ
+  }, [currentEmail]);
 
   async function submit(e) {
     e.preventDefault(); setErr(''); setSentTo('');
@@ -87,7 +116,7 @@ function ChangeEmailCard({ currentEmail }) {
       const r = await requestEmailChange({ newEmail, currentPassword: f.currentPassword });
       toast.success(r.message);
       setSentTo(newEmail);
-      setF({ newEmail: '', currentPassword: '' });
+      setF({ newEmail: currentEmail || '', currentPassword: '' });
     } catch (x) { setErr(x.message); } finally { setBusy(false); }
   }
 
@@ -100,10 +129,10 @@ function ChangeEmailCard({ currentEmail }) {
             Hệ thống gửi link xác thực tới email mới (hiệu lực 30 phút). Email đăng nhập chỉ đổi sau khi bạn bấm link.
           </p>
         </div>
-        <Field label="Email mới" required><input className="input" type="email" placeholder="ten@gmail.com" value={f.newEmail} onChange={(e) => setF({ ...f, newEmail: e.target.value })} /></Field>
-        <Field label="Mật khẩu hiện tại" required><input className="input" type="password" value={f.currentPassword} onChange={(e) => setF({ ...f, currentPassword: e.target.value })} /></Field>
+        <Field label="Email mới" required><input className="input" type="email" name="change-email-new" autoComplete="off" placeholder="ten@gmail.com" value={f.newEmail} onChange={(e) => setF({ ...f, newEmail: e.target.value })} /></Field>
+        <Field label="Mật khẩu hiện tại" required><input className="input" type="password" name="change-email-password" autoComplete="new-password" value={f.currentPassword} onChange={(e) => setF({ ...f, currentPassword: e.target.value })} /></Field>
         {err && <div className="alert alert-danger full"><Icon name="alert" size={18} /> {err}</div>}
-        {sentTo && <div className="alert alert-success full">Đã gửi link tới <b>{sentTo}</b>. Mở hộp thư (xem cả Spam) và bấm link, sau đó tải lại trang này để thấy email mới.</div>}
+        {sentTo && <div className="alert alert-success full">Đã gửi link tới <b>{sentTo}</b>. Mở hộp thư (xem cả Spam) và bấm link, rồi quay lại trang này: email sẽ tự cập nhật.</div>}
       </div>
       <div className="card-footer row" style={{ justifyContent: 'flex-end' }}>
         <button className="btn btn-outline" disabled={busy}>{busy ? 'Đang gửi…' : 'Gửi link xác thực'}</button>

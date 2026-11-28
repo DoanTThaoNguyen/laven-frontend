@@ -165,7 +165,7 @@ function Header() {
       }}>
         <div className="container">
           <Link to="/products" aria-current={allProducts ? 'page' : undefined}><Icon name="grid" size={17} /> Tất cả sản phẩm</Link>
-          <Link to="/ai-search" aria-current={path === '/ai-search' ? 'page' : undefined}>Tìm bằng AI</Link>
+          <Link to="/ai-search" aria-current={path === '/ai-search' ? 'page' : undefined}>Tìm kiếm thông minh</Link>
           <Link to="/products?category=vali" aria-current={isCat('vali') ? 'page' : undefined}>Vali</Link>
           <Link to="/products?category=balo" aria-current={isCat('balo') ? 'page' : undefined}>Balo</Link>
           <Link to="/products?category=tui-xach" aria-current={isCat('tui-xach') ? 'page' : undefined}>Túi xách</Link>

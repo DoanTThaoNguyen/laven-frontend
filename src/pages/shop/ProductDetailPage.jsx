@@ -11,7 +11,7 @@ import { money, fmtDate, discountText } from '../../utils/format.js';
 
 export default function ProductDetailPage({ params, query }) {
   const { data: p, loading, error } = useAsync(() => getProduct(params.id), [params.id]);
-  const related = useAsync(() => (p ? getProducts({ category: p.categoryId }) : Promise.resolve([])), [p?.productId]);
+  const related = useAsync(() => (p ? getProducts({ category: p.categoryId, pageSize: 5 }) : Promise.resolve([])), [p?.productId]);
   const cart = useCart();
   const toast = useToast();
   const { isStaff } = useAuth();

@@ -199,7 +199,7 @@ export default function ChatWidget() {
   const { user, isStaff } = useAuth();
   const customer = user?.role === 'CUSTOMER' ? user : null;
   return createPortal(
-    <div className="storefront-chat">
+    <div className="storefront-chat customer-chat-widget">
       {isStaff ? (
         <button type="button" className="chat-fab" aria-label="Mở trang chat với khách"
           onClick={() => navigate('/admin/chat')}><Icon name="chat" size={24} /></button>

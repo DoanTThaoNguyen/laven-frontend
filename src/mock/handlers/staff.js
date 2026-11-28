@@ -255,7 +255,8 @@ export async function listProductAdminPage({ keyword, categoryId, status, lowSto
       return matchesKeyword && (!productIdPrefix || product.productId.startsWith(productIdPrefix))
         && (filterComingSoon === undefined || product.comingSoon === filterComingSoon)
         && (state !== 'off' || product.expectedImageCount == null);
-    });
+    })
+    .sort((a, b) => b.productId.localeCompare(a.productId));
   const start = index * 10;
   return { products: products.slice(start, start + 10), total: products.length,
     nextPage: start + 10 < products.length ? index + 1 : null };

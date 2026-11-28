@@ -1,7 +1,5 @@
-import { useState } from 'react';
 import ProductCard from '../../components/ProductCard.jsx';
-
-const BATCH_SIZE = 20;
+import { ErrorBox } from '../../components/ui.jsx';
 
 export function CatalogGrid({ products, saleBadge = false }) {
   return <div className={saleBadge ? 'product-grid sale-grid' : 'product-grid'}>
@@ -9,16 +7,14 @@ export function CatalogGrid({ products, saleBadge = false }) {
   </div>;
 }
 
-export default function CatalogResults({ products, saleBadge }) {
-  const [limit, setLimit] = useState(BATCH_SIZE);
-  const visibleCount = Math.min(limit, products.length);
+export default function CatalogResults({ products, saleBadge, total = products.length, nextPage, loadMore, moreLoading, moreError }) {
   return <>
-    <CatalogGrid products={products.slice(0, visibleCount)} saleBadge={saleBadge} />
+    <CatalogGrid products={products} saleBadge={saleBadge} />
     <div className="catalog-more">
-      <p className="muted" role="status">Hiển thị {visibleCount} / {products.length} sản phẩm</p>
-      {visibleCount < products.length && <button type="button" className="btn btn-outline"
-        onClick={() => setLimit((count) => count + BATCH_SIZE)}>
-        Xem thêm sản phẩm
+      <p className="muted" role="status">Hiển thị {products.length} / {total} sản phẩm</p>
+      {moreError && <ErrorBox error={moreError} />}
+      {nextPage != null && <button type="button" className="btn btn-outline" disabled={moreLoading} onClick={loadMore}>
+        {moreLoading ? 'Đang tải…' : moreError ? 'Thử tải lại' : 'Xem thêm sản phẩm'}
       </button>}
     </div>
   </>;

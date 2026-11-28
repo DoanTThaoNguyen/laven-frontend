@@ -10,10 +10,10 @@ import { useToast } from '../../store/hooks.js';
 import { money } from '../../utils/format.js';
 
 const PRODUCT_STATES = [
-  { key: 'all', title: 'Tất cả trạng thái', tone: 'neutral' },
   { key: 'selling', title: 'Đang bán', tone: 'success' },
   { key: 'stopped', title: 'Ngừng bán', tone: 'neutral' },
   { key: 'draft', title: 'Bản nháp', tone: 'warning' },
+  { key: 'all', title: 'Tất cả trạng thái', tone: 'neutral' },
 ];
 
 function CategoryForm({ category, onSave, onCancel, onBusy }) {
@@ -53,6 +53,9 @@ function CategoryForm({ category, onSave, onCancel, onBusy }) {
   }
 
   const form = <form className={category ? 'stack' : 'card-body stack'} onSubmit={submit}>
+      {category && <Field label="ID danh mục">
+        <input className="input" aria-label="ID danh mục" value={category.categoryId} readOnly />
+      </Field>}
       <Field label="Tên loại" required>
         <input className="input" aria-label="Tên loại" required maxLength={100} autoFocus
           value={values.categoryName} onChange={set('categoryName')} disabled={busy} />
@@ -114,7 +117,7 @@ function CategoryProducts({ category, onEdit, saving }) {
   const { categoryId } = category;
   const toast = useToast();
   const [brand, setBrand] = useState('');
-  const [status, setStatus] = useState('all');
+  const [status, setStatus] = useState('selling');
   const products = useAsync(() => listCategoryProductPage(categoryId, { brand, status, page: 0 }), [categoryId, brand, status]);
   const [tail, setTail] = useState(EMPTY_TAIL);
   const [selected, setSelected] = useState(() => new Set());
@@ -282,7 +285,8 @@ function CategoryProducts({ category, onEdit, saving }) {
             </tr></thead>
             <tbody>{visible.map((product) => {
               const isDraft = product.expectedImageCount != null;
-              const state = isDraft ? PRODUCT_STATES[3] : product.status && category.status ? PRODUCT_STATES[1] : PRODUCT_STATES[2];
+              const stateKey = isDraft ? 'draft' : product.status && category.status ? 'selling' : 'stopped';
+              const state = PRODUCT_STATES.find(({ key }) => key === stateKey);
               const stoppedByCategory = product.status && !category.status && state.key === 'stopped';
               return <tr key={product.productId} className="category-product-row">
                 <td className="category-select-cell">
@@ -409,7 +413,7 @@ export function ShipCostsPage() {
     setSaving(true);
     setSaveErrors({});
     try {
-      const results = await Promise.allSettled(changes.map(({ shipCostId, fee }) => updateShipCost(shipCostId, fee)));
+      const results = await Promise.allSettled(changes.map(({ shipCostId, fee, city }) => updateShipCost(shipCostId, fee, city)));
       const saved = {};
       const failed = {};
       results.forEach((result, index) => {

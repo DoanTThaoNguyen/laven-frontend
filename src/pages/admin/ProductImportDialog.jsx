@@ -150,14 +150,14 @@ export default function ProductImportDialog({ onClose, onImported, categories })
             <button type="button" className="btn btn-outline btn-sm" disabled={!!busy} onClick={() => download('xlsx')}>Tải mẫu Excel</button>
             <button type="button" className="btn btn-outline btn-sm" disabled={!!busy} onClick={() => download('csv')}>Tải mẫu CSV</button>
           </div>
-          <div className="product-import-file stack-sm">
+          <div className="product-import-file">
             <label className="label" htmlFor="product-import-file">Chọn file Excel hoặc CSV</label>
             <input id="product-import-file" type="file" accept=".xlsx,.csv" aria-describedby="product-import-file-help"
               disabled={!!busy} onChange={chooseFile} />
-            <p id="product-import-file-help" className="small muted mb-0">
+          </div>
+            <p id="product-import-file-help" className="small muted mb-0 product-import-help">
               Một dòng cho mỗi sản phẩm. Tối đa 50 dòng, 2 MB. Điền mã loại vào cột categoryId.
             </p>
-          </div>
           {activeCategories.length > 0 &&
             <p className="small muted mb-0 product-import-category-note">{activeCategories.map((c) => c.categoryId + ' – ' + c.categoryName).join(' · ')}</p>}
         </div>}
@@ -217,7 +217,9 @@ export default function ProductImportDialog({ onClose, onImported, categories })
                     <span className="product-import-cell-label" aria-hidden="true">Kết quả</span>
                     {productId ? <>
                     <strong>{productId}</strong><br />
-                    {!busy && <Link to={'/admin/products' + buildQuery({ product: productId })} onClick={onClose}>Quản lý biến thể & tồn kho</Link>}
+                    {!busy && <Link to={'/admin/products' + buildQuery({
+                      product: productId, category: data.categoryId?.trim().toUpperCase(), status: data.status ? 'coming-soon' : 'off',
+                    })} onClick={onClose}>Quản lý biến thể & tồn kho</Link>}
                   </> : 'Chưa tạo'}</td>}
                 </tr>;
               })}</tbody>

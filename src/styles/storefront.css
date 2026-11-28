@@ -196,6 +196,7 @@
 .storefront .pcard-brand { color: var(--text-muted); }
 .storefront .pcard-name { color: var(--navy-950); overflow-wrap: anywhere; }
 .storefront .pcard-price { margin-top: 0; flex-wrap: wrap; gap: 4px 8px; align-items: baseline; }
+.storefront .pcard-coming-soon { color: var(--promotion-accent); font-weight: 600; }
 .pcard-view { display: flex; align-items: center; justify-content: space-between; margin-top: auto; padding-top: 10px; border-top: 1px solid var(--border); color: var(--navy-800); font-weight: 800; font-size: 13px; }
 .storefront .page-title, .storefront .pd-title { font-size: clamp(25px, 3.2vw, 43px); overflow-wrap: anywhere; }
 .storefront .page { padding-block: 24px 40px; }
@@ -365,6 +366,8 @@ a.order-item-preview:hover strong { color: var(--navy-700); text-decoration: und
 .policy-grid { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 14px; align-items: start; }
 .policy-grid summary { color: var(--navy-800); cursor: pointer; font-weight: 700; }
 .storefront-chat .chat-fab { background: var(--navy-800); z-index: 120; }
+.customer-chat-widget .chat-fab { background: #ffb66c; }
+.customer-chat-widget .chat-fab:hover { background: #f5a34f; }
 .storefront-chat .chat-panel { width: min(360px, calc(100vw - 28px)); max-height: calc(100dvh - 88px); right: max(14px, env(safe-area-inset-right)); z-index: 120; }
 #laven-customer-chat { z-index: 121; }
 .storefront-chat .chat-fab:focus-visible { outline: 3px solid #387bd2; outline-offset: 3px; }
@@ -760,9 +763,13 @@ label:has(.product-photo-replace):focus-within { outline: 2px solid var(--navy-9
 .product-import-dialog-preview { width: min(calc(100% - 24px), 1800px); max-height: calc(100dvh - 24px); }
 .product-import-dialog .card-header h2 { margin: 0; font-size: clamp(18px, 3vw, 22px); }
 .product-import-file {
-  min-width: 0; padding: 12px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface-2);
+  display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px;
+  min-width: 0; padding: 6px 10px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface-2);
 }
-.product-import-file input { max-width: 100%; min-width: 0; }
+.product-import-tools { gap: 8px; flex: none; }
+.product-import-file .label { margin: 0; }
+.product-import-file input { width: 240px; max-width: 100%; min-width: 0; }
+.product-import-help { margin: 0; font-size: 12px; }
 .product-import-problems ul { margin: 6px 0 0; padding-inline-start: 20px; }
 .product-import-table { position: relative; min-width: 0; }
 .product-import-table .table { table-layout: fixed; }
@@ -783,7 +790,7 @@ label:has(.product-photo-replace):focus-within { outline: 2px solid var(--navy-9
   .product-import-dialog-preview .product-import-tools {
     display: grid; grid-template-columns: max-content minmax(0, 1fr); align-items: center;
   }
-  .product-import-dialog-preview .product-import-category-note { grid-column: 1 / -1; }
+  .product-import-dialog-preview :is(.product-import-help, .product-import-category-note) { grid-column: 1 / -1; }
 }
 @media (max-width: 1050px) {
   .product-import-table .table, .product-import-table tbody { display: block; }
@@ -905,6 +912,9 @@ label:has(.product-photo-replace):focus-within { outline: 2px solid var(--navy-9
 .admin-fit-viewport .product-admin-split { flex: 1; min-height: 0; overflow: hidden; align-items: stretch; }
 .product-admin-catalog { display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
 .product-admin-catalog > .toolbar, .product-admin-pagination { flex-shrink: 0; }
+.product-admin-catalog > .toolbar { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); }
+.product-admin-catalog > .toolbar > .input { grid-column: 1 / -1; width: 100%; }
+.product-admin-catalog > .toolbar > .select { width: 100%; min-width: 0; }
 .product-admin-pagination-row { display: flex; justify-content: center; align-items: center; gap: 8px; }
 .product-admin-pagination-row [role="status"] { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .admin-fit-viewport .product-admin-list {

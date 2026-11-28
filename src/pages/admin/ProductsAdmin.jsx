@@ -12,7 +12,7 @@ import ProductPhotoFields, { persistProductPhotos, photosHaveChanges } from './P
 import InventoryPanel from './InventoryPage.jsx';
 import { useToast } from '../../store/hooks.js';
 
-function usePagedProducts(keyword, category, status) {
+function usePagedProducts(keyword, category, status, enabled = true) {
   const [state, setState] = useState({ pages: [], loading: true, error: null, moreError: null });
   const generation = useRef(0);
   const fetchPage = useCallback((page) => listProductsAdminPage({ keyword, category, status, page }),
@@ -34,12 +34,13 @@ function usePagedProducts(keyword, category, status) {
 
   useLayoutEffect(() => {
     setState({ pages: [], loading: true, error: null, moreError: null });
+    if (!enabled) return;
     const timer = setTimeout(() => { void readPages(); }, 0);
     return () => {
       clearTimeout(timer);
       generation.current += 1;
     };
-  }, [readPages]);
+  }, [readPages, enabled]);
 
   const nextPage = state.pages.at(-1)?.nextPage;
   const total = state.pages[0]?.total ?? 0;
@@ -68,7 +69,13 @@ function usePagedProducts(keyword, category, status) {
 }
 
 export function AdminProductsPage({ query }) {
-  const { keyword = '', product: selectedId = '', category = '', status = '' } = query;
+  const { keyword = '', product: selectedId = '' } = query;
+  const cats = useAsync(() => listCategoriesAdmin(), []);
+  const defaultFilters = !('category' in query) && !('status' in query) && !keyword && !selectedId;
+  const categories = [...(cats.data ?? [])].sort((a, b) =>
+    Number(b.categoryName.trim().toLowerCase() === 'balo') - Number(a.categoryName.trim().toLowerCase() === 'balo'));
+  const category = query.category ?? (defaultFilters ? categories[0]?.categoryId ?? '' : '');
+  const status = query.status ?? (defaultFilters ? 'on' : '');
   const [kw, setKw] = useState(keyword);
   const [term, setTerm] = useState(keyword.trim());
   const [importOpen, setImportOpen] = useState(false);
@@ -84,10 +91,9 @@ export function AdminProductsPage({ query }) {
     if (listRef.current) listRef.current.scrollTop = 0;
   }, [term, category, status]);
 
-  const set = (p) => navigate('/admin/products' + buildQuery({ category, status, keyword: kw.trim(), product: selectedId, ...p }),
+  const set = (p) => navigate('/admin/products?' + new URLSearchParams({ category, status, keyword: kw.trim(), product: selectedId, ...p }),
     { preserveScroll: true });
-  const { products, total, loading, error, nextPage, moreError, loadMore, refresh } = usePagedProducts(term, category, status);
-  const cats = useAsync(() => listCategoriesAdmin(), []);
+  const { products, total, loading, error, nextPage, moreError, loadMore, refresh } = usePagedProducts(term, category, status, !defaultFilters || !cats.loading);
   useLayoutEffect(() => {
     const list = listRef.current;
     const selected = selectedRef.current;
@@ -105,16 +111,16 @@ export function AdminProductsPage({ query }) {
       <div className="product-admin-split">
         <section className="card product-admin-catalog" aria-label="Danh sách sản phẩm">
           <div className="toolbar">
-            <input type="search" className="input" style={{ width: 'min(100%, 300px)' }} aria-label="Tìm sản phẩm"
+            <input type="search" className="input" aria-label="Tìm sản phẩm"
               placeholder="Tên, thương hiệu hoặc mã sản phẩm" value={kw} onChange={(event) => setKw(event.target.value)} />
             <select className="select" aria-label="Loại sản phẩm" value={category} onChange={(event) => set({ category: event.target.value })}>
-              <option value="">Mọi loại</option>{cats.data?.map((c) => <option key={c.categoryId} value={c.categoryId}>{c.categoryName}</option>)}
+              {categories.map((c) => <option key={c.categoryId} value={c.categoryId}>{c.categoryName}</option>)}<option value="">Mọi loại</option>
             </select>
             <select className="select" aria-label="Trạng thái sản phẩm" value={status} onChange={(event) => {
               const value = event.target.value;
               set(['coming-soon', 'on'].includes(value) ? { status: value, product: '' } : { status: value });
             }}>
-              <option value="">Mọi trạng thái</option><option value="on">Đang bán</option><option value="coming-soon">Sắp ra mắt</option><option value="low-stock">Cảnh báo tồn kho</option><option value="today">Ngày hôm nay</option><option value="off">Ngừng bán</option>
+              <option value="on">Đang bán</option><option value="coming-soon">Sắp ra mắt</option><option value="low-stock">Cảnh báo tồn kho</option><option value="today">Ngày hôm nay</option><option value="off">Ngừng bán</option><option value="">Mọi trạng thái</option>
             </select>
           </div>
           <div className="product-admin-list chat-list" ref={listRef} tabIndex={0} aria-label="Danh sách kết quả">
@@ -228,7 +234,11 @@ export function AdminProductFormPage({ params }) {
   const cat = cats.data?.find((category) => category.categoryId === f.categoryId);
   const displayName = cat && f.brand.trim() && f.productName.trim()
     ? [cat.categoryName, f.brand.trim(), f.productName.trim()].join(' ') : '—';
-  const inventoryUrl = savedProductId ? '/admin/products' + buildQuery({ product: savedProductId }) : null;
+  const inventoryUrl = savedProductId ? '/admin/products' + buildQuery({
+    product: savedProductId,
+    category: savedFields?.categoryId ?? p?.categoryId,
+    status: savedFields?.status === false ? 'off' : isNew || p?.comingSoon ? 'coming-soon' : 'on',
+  }) : null;
   const fields = normalizeProduct(f);
   const changes = Object.fromEntries(Object.entries(fields).filter(([key, value]) => value !== savedFields?.[key]));
   const hasPhotoChanges = !existingPhotos.loading && !existingPhotos.error && photosHaveChanges(photos, coverKey, savedCoverId);
@@ -260,7 +270,9 @@ export function AdminProductFormPage({ params }) {
         }
       }
       toast.success('Đã lưu sản phẩm');
-      if (isNew) navigate('/admin/products' + buildQuery({ product: productId }));
+      if (isNew) navigate('/admin/products' + buildQuery({
+        product: productId, category: fields.categoryId, status: fields.status ? 'coming-soon' : 'off',
+      }));
     } catch (error) {
       setError(error);
     } finally {

@@ -111,7 +111,7 @@ export const saveCategory = ({ categoryId, status, ...body }) => categoryId
   ? http.put('/api/staff/categories/' + encodeURIComponent(categoryId), { ...body, status }, { params: { status } })
   : http.post('/api/staff/categories', body);
 export const listShipCostsAdmin = () => http.get('/api/staff/ship-costs');
-export const updateShipCost = (id, priceShip) => http.put(`/api/staff/ship-costs/${id}`, { priceShip });
+export const updateShipCost = (id, priceShip, city) => http.put(`/api/staff/ship-costs/${id}`, { priceShip, city });
 
 export const patchStaffProduct = (id, changes) => http.post(draftPath(id) + '/changes', changes);
 export const clearStaffProductCover = (id) => http.delete(draftPath(id) + '/images/cover');

@@ -90,7 +90,7 @@ export default function DashboardSales({ period, onPeriodChange, sales, refreshK
                         <span className="dashboard-rank">{index + 1}</span>
                         <span className="dashboard-best-image"><ProductImage product={product} /></span>
                         <strong>{product.productName}</strong>
-                        <span className="dashboard-net-quantity">{integer.format(product.netQuantity)} đã bán ròng</span>
+                        <span className="dashboard-net-quantity">{integer.format(product.netQuantity)} thực bán</span>
                       </Link>
                     </li>
                   ))}

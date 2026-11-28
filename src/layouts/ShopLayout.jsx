@@ -7,7 +7,7 @@ import AdvisorBot from '../components/AdvisorBot.jsx';
 import { ROLE, initials } from '../utils/format.js';
 import { USE_MOCK } from '../api/http.js';
 import { resolveCatalogCategory } from '../utils/catalogCategories.js';
-import { getProducts } from '../services/productService.js';
+import { getFilterOptions } from '../services/productService.js';
 
 /** Chỉ có khi chạy dữ liệu mẫu – nạp động để bản build thật không kèm dữ liệu giả */
 const resetMock = () => import('../mock/store.js').then((m) => m.resetMock());
@@ -103,16 +103,12 @@ function Header() {
   async function loadBrands() {
     if (brands || brandsRequest.current) return;
     setBrandError(false);
-    const request = getProducts();
+    const request = getFilterOptions();
     brandsRequest.current = request;
     try {
-      const entries = new Map();
-      for (const { brand, categoryName } of await request) {
-        if (!brand?.trim()) continue;
-        if (!entries.has(brand)) entries.set(brand, new Set());
-        if (categoryName) entries.get(brand).add(categoryName);
-      }
-      setBrands([...entries].sort(([a], [b]) => a.localeCompare(b, 'vi')));
+      const options = await request;
+      setBrands((options.brandCategories ?? options.brands.map((brand) => ({ brand, categories: [] }))).map(({ brand, categories }) => [brand, new Set(categories)])
+        .sort(([a], [b]) => a.localeCompare(b, 'vi')));
     } catch {
       setBrandError(true);
     } finally {

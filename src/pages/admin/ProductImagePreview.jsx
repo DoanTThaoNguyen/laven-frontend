@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Icon } from '../../components/Icon.jsx';
+import { thumbnailUrl } from '../../utils/image.js';
 
 export default function ProductImagePreview({ src, file, label, className }) {
   const [localImage, setLocalImage] = useState(null);
@@ -26,7 +27,8 @@ export default function ProductImagePreview({ src, file, label, className }) {
       setFailed(false);
       setOpen(true);
     }}>
-      <img className={className} src={image} alt="" />
+      <img className={className} src={thumbnailUrl(image)} loading="lazy" decoding="async" alt=""
+        onError={(event) => { if (event.currentTarget.getAttribute('src') !== image) event.currentTarget.src = image; }} />
     </button>
     {open && <dialog ref={dialog} className="inventory-image-preview" aria-label={label}
       onClose={() => setOpen(false)}

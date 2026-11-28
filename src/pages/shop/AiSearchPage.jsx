@@ -39,7 +39,7 @@ export default function AiSearchPage({ query }) {
     <div className="container page">
       <div className="row-between mb-16" style={{ alignItems: 'flex-end' }}>
         <div>
-          <h1 className="page-title mb-0">Tìm kiếm bằng AI</h1>
+          <h1 className="page-title mb-0">Tìm kiếm thông minh</h1>
           <p className="page-sub mb-0">Mô tả nhu cầu bằng lời của bạn, LAVEN tìm sản phẩm có ý nghĩa gần nhất – không cần đúng từ khóa.</p>
         </div>
         {isAdmin && (

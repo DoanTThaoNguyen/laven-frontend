@@ -9,7 +9,7 @@ import { useAsync, Spinner, ErrorBox } from '../../components/ui.jsx';
 import { BarChart } from '../../components/Charts.jsx';
 import { getDashboard, getDashboardSales } from '../../services/dashboardService.js';
 import { money } from '../../utils/format.js';
-import DashboardSales, { CategoryRevenueCard } from './DashboardSales.jsx';
+import DashboardSales, { TrendingProductsCard } from './DashboardSales.jsx';
 
 export default function DashboardPage() {
   const [refreshKey, setRefreshKey] = useState(0);
@@ -117,12 +117,12 @@ export default function DashboardPage() {
               <div className="d">{soonOutOfStock == null ? 'Biến thể–màu còn tối đa 5 sản phẩm' : `${soonOutOfStock} biến thể–màu sắp hết · ${s.outOfStockCount} biến thể–màu hết hàng`}</div>
               <div className="d">Xem sản phẩm cần kiểm kho →</div>
             </Link>
-            <CategoryRevenueCard {...sales} />
+            <TrendingProductsCard refreshKey={refreshKey} />
             </div>
           </div>
           </>
         )}
-        <DashboardSales period={period} onPeriodChange={setPeriod} sales={sales} refreshKey={refreshKey} />
+        <DashboardSales period={period} onPeriodChange={setPeriod} sales={sales} />
       </div>
     </AdminLayout>
   );

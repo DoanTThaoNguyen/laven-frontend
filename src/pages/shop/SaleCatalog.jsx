@@ -1,8 +1,9 @@
+import { useQuery } from '@tanstack/react-query';
 import { Link, buildQuery, navigate } from '../../router.jsx';
 import { Icon } from '../../components/Icon.jsx';
 import { discountPercent } from '../../components/ProductCard.jsx';
 import CatalogResults, { CatalogGrid } from './CatalogResults.jsx';
-import { Empty, ErrorBox, useAsync } from '../../components/ui.jsx';
+import { Empty, ErrorBox } from '../../components/ui.jsx';
 import { getCategories, getProductsPage } from '../../services/productService.js';
 import useCatalogProducts from './useCatalogProducts.js';
 import { catalogGroupForName } from '../../utils/catalogCategories.js';
@@ -25,19 +26,23 @@ function saleUrl(filters = {}) {
 }
 
 function useSaleProducts() {
-  return useAsync(async () => {
-    const categories = await getCategories();
-    const groups = new Map();
-    for (const category of categories) {
-      const group = catalogGroupForName(category.categoryName);
-      const key = group?.key ?? category.categoryId;
-      groups.set(key, { key, label: group?.label ?? category.categoryName });
-    }
-    const shelves = await Promise.all([...groups.values()].map(async (group) => ({ ...group,
-      products: (await getProductsPage({ category: group.key, onSale: 1, sort: 'discount_percent', pageSize: 4 })).products,
-    })));
-    return shelves.filter((group) => group.products.length).sort((a, b) => a.label.localeCompare(b.label, 'vi'));
-  }, []);
+  return useQuery({
+    queryKey: ['public', 'products', 'sale-shelves'],
+    queryFn: async () => {
+      const categories = await getCategories();
+      const groups = new Map();
+      for (const category of categories) {
+        const group = catalogGroupForName(category.categoryName);
+        const key = group?.key ?? category.categoryId;
+        groups.set(key, { key, label: group?.label ?? category.categoryName });
+      }
+      const shelves = await Promise.all([...groups.values()].map(async (group) => ({ ...group,
+        products: (await getProductsPage({ category: group.key, onSale: 1, sort: 'discount_percent', pageSize: 4 })).products,
+      })));
+      return shelves.filter((group) => group.products.length).sort((a, b) => a.label.localeCompare(b.label, 'vi'));
+    },
+    staleTime: 2 * 60 * 1000,
+  });
 }
 
 function SaleLoading() {
@@ -47,7 +52,7 @@ function SaleLoading() {
 }
 
 export function HomeSaleShelf() {
-  const { data, loading, error } = useSaleProducts();
+  const { data, isPending: loading, error } = useSaleProducts();
   const groups = data ?? [];
   if (!loading && !error && !groups.length) return null;
   return <section className="store-section home-sale">
@@ -71,7 +76,11 @@ export function HomeSaleShelf() {
 }
 
 export default function SaleCatalog({ query }) {
-  const { data: categories } = useAsync(getCategories, []);
+  const { data: categories } = useQuery({
+    queryKey: ['public', 'categories'],
+    queryFn: getCategories,
+    staleTime: 5 * 60 * 1000,
+  });
   const categoryFilters = [...primaryCategories, ...(categories ?? [])
     .filter(({ categoryId, categoryName }) => categoryId && categoryName && !catalogGroupForName(categoryName))
     .map(({ categoryId, categoryName }) => ({ key: categoryId, label: categoryName }))];

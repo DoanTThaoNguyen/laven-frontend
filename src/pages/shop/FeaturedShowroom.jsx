@@ -1,11 +1,16 @@
-import { ProductImage, ErrorBox, useAsync } from '../../components/ui.jsx';
+import { useQuery } from '@tanstack/react-query';
+import { ProductImage, ErrorBox } from '../../components/ui.jsx';
 import { Icon } from '../../components/Icon.jsx';
 import { Link } from '../../router.jsx';
 import { getFeaturedProducts } from '../../services/productService.js';
 import { money } from '../../utils/format.js';
 
 export default function FeaturedShowroom() {
-  const result = useAsync(getFeaturedProducts, []);
+  const result = useQuery({
+    queryKey: ['public', 'products', 'featured'],
+    queryFn: () => getFeaturedProducts(),
+    staleTime: 2 * 60 * 1000,
+  });
   const products = result.data?.slice(0, 5) ?? [];
 
   return (
@@ -13,7 +18,7 @@ export default function FeaturedShowroom() {
       <header className="featured-header">
         <h2 id="featured-title">Top 1 thịnh hành</h2>
       </header>
-      {result.error ? <ErrorBox error={result.error} /> : result.loading ? <p role="status">Đang tải sản phẩm…</p>
+      {result.error ? <ErrorBox error={result.error} /> : result.isPending ? <p role="status">Đang tải sản phẩm…</p>
         : products.length === 0 ? <p>Hiện chưa có sản phẩm thịnh hành.</p> : (
           <ol className="featured-grid" aria-label="Xếp hạng sản phẩm thịnh hành" data-single={products.length === 1}>
             {products.map((product, index) => (

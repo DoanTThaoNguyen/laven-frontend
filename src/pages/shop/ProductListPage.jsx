@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { Link, navigate, buildQuery } from '../../router.jsx';
 import { Icon } from '../../components/Icon.jsx';
 import CatalogResults from './CatalogResults.jsx';
 import useCatalogProducts from './useCatalogProducts.js';
 import CatalogFilterDrawer from './CatalogFilterDrawer.jsx';
 import SaleCatalog from './SaleCatalog.jsx';
-import { useAsync, Empty, ErrorBox } from '../../components/ui.jsx';
+import { Empty, ErrorBox } from '../../components/ui.jsx';
 import { getProductsPage, getCategories, getFilterOptions } from '../../services/productService.js';
 import { resolveCatalogCategory } from '../../utils/catalogCategories.js';
 import { money } from '../../utils/format.js';
@@ -130,8 +131,16 @@ function StandardProductList({ query }) {
   const { type, ...productQuery } = query;
   const queryKey = JSON.stringify(productQuery);
   const products = useCatalogProducts(productQuery);
-  const categories = useAsync(getCategories, []);
-  const options = useAsync(getFilterOptions, []);
+  const categories = useQuery({
+    queryKey: ['public', 'categories'],
+    queryFn: getCategories,
+    staleTime: 5 * 60 * 1000,
+  });
+  const options = useQuery({
+    queryKey: ['public', 'filter-options'],
+    queryFn: getFilterOptions,
+    staleTime: 5 * 60 * 1000,
+  });
   const [showFilter, setShowFilter] = useState(false);
   const { name: categoryName } = resolveCatalogCategory(query.category, categories.data ?? []);
   const visibleProducts = products.products;

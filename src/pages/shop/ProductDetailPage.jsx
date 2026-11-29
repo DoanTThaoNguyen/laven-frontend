@@ -1,17 +1,27 @@
 // [TV1] UC02 – Chi tiết sản phẩm: hình ảnh, thông số, biến thể (kích thước), màu và tồn kho từng biến thể–màu.
 import { useEffect, useRef, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { Link, navigate } from '../../router.jsx';
 import { Icon } from '../../components/Icon.jsx';
 import ProductCard from '../../components/ProductCard.jsx';
 import SimilarProducts from '../../components/SimilarProducts.jsx';
-import { useAsync, Spinner, ErrorBox, QtyInput, ProductImage } from '../../components/ui.jsx';
+import { Spinner, ErrorBox, QtyInput, ProductImage } from '../../components/ui.jsx';
 import { getProduct, getProducts } from '../../services/productService.js';
 import { useCart, useToast, useAuth } from '../../store/hooks.js';
 import { money, fmtDate, discountText } from '../../utils/format.js';
 
 export default function ProductDetailPage({ params, query }) {
-  const { data: p, loading, error } = useAsync(() => getProduct(params.id), [params.id]);
-  const related = useAsync(() => (p ? getProducts({ category: p.categoryId, pageSize: 5 }) : Promise.resolve([])), [p?.productId]);
+  const { data: p, isPending: loading, error } = useQuery({
+    queryKey: ['public', 'product', params.id],
+    queryFn: () => getProduct(params.id),
+    staleTime: 2 * 60 * 1000,
+  });
+  const related = useQuery({
+    queryKey: ['public', 'products', 'related', p?.categoryId],
+    queryFn: () => getProducts({ category: p.categoryId, pageSize: 5 }),
+    enabled: Boolean(p?.categoryId),
+    staleTime: 2 * 60 * 1000,
+  });
   const cart = useCart();
   const toast = useToast();
   const { isStaff } = useAuth();

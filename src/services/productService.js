@@ -5,6 +5,7 @@ import { filterValues } from '../utils/catalogFilterValues.js';
 
 const pendingImages = new Map();
 const pendingProductDetails = new Map();
+const pendingCatalogPages = new Map();
 
 export function getProductImages(id) {
   if (!pendingImages.has(id)) {
@@ -19,6 +20,7 @@ function presentProduct(product) {
   if (!product) return product;
   return {
     ...product,
+    imagesResolved: true,
     categoryName: product.categoryName ?? product.category?.categoryName,
     displayName: product.displayName ?? product.productDisplayName ?? [product.brand, product.productName].filter(Boolean).join(' '),
     images: product.images ?? product.productImages,
@@ -30,6 +32,7 @@ function presentProduct(product) {
 
 /** params: { keyword, category, brand, minPrice, maxPrice, color, size, material, onSale, sort } */
 export async function getProducts(params = {}) {
+  if (!USE_MOCK) return (await getProductsPage(params)).products;
   const { category, color, size, brand, material, onSale, sort, warranty, waterResistance, wheel, zipper, ...filters } = params;
   const categoryIds = category ? resolveCatalogCategory(category, await getCategories()).ids : [undefined];
   const dimensions = [[USE_MOCK ? 'color' : 'colorId', filterValues(color)], ['size', filterValues(size)]]
@@ -122,17 +125,40 @@ export function getCategories() {
 }
 export const getShipCosts = () => http.get('/api/public/ship-costs');
 
-export async function getFilterOptions() {
-  if (USE_MOCK) return http.get('/api/public/filter-options');
-  const [products, colors, variants] = await Promise.all([
-    http.get('/api/public/products'), http.get('/api/public/colors'), http.get('/api/public/variants'),
-  ]);
-  const distinct = (rows, field, trim = false) => [...new Set(rows.map((row) => trim ? row[field]?.trim() : row[field]).filter(Boolean))]
-    .sort((a, b) => a.localeCompare(b, 'vi', { numeric: true }));
-  return {
-    brands: distinct(products, 'brand'), materials: distinct(products, 'material'), colors, sizes: distinct(variants, 'size'),
-    maxCatalogPrice: products.reduce((max, product) => Math.max(max, product.maxSalePrice ?? product.salePrice ?? 0), 0),
-    warranties: distinct(products, 'warranty', true), waterResistances: distinct(products, 'waterResistance', true),
-    wheels: distinct(products, 'wheel', true), zippers: distinct(products, 'zipper', true),
-  };
+let pendingFilterOptions;
+export function getFilterOptions() {
+  pendingFilterOptions ??= http.get('/api/public/filter-options').finally(() => { pendingFilterOptions = undefined; });
+  return pendingFilterOptions;
+}
+
+export async function getProductsPage(params = {}) {
+  const { page = 0, pageSize = 20, category, sort, minDiscount, ...filters } = params;
+  if (USE_MOCK) {
+    const sorted = await getProducts({ category, sort, ...filters });
+    const products = sorted.filter((p) => (!filters.comingSoon || (p.comingSoon ?? (p.colors ?? []).length === 0))
+      && (!minDiscount || Math.round((p.discount ?? 0) / (p.salePrice || 1) * 100) >= Number(minDiscount)));
+    if (sort === 'discount_percent') products.sort((a, b) => (b.discount ?? 0) / (b.salePrice || 1) - (a.discount ?? 0) / (a.salePrice || 1));
+    return { products: products.slice(page * pageSize, (page + 1) * pageSize), total: products.length,
+      nextPage: (page + 1) * pageSize < products.length ? page + 1 : null };
+  }
+  const categoryIds = category ? resolveCatalogCategory(category, await getCategories()).ids : [];
+  if (category && !categoryIds.length) return { products: [], total: 0, nextPage: null };
+  const query = { page, pageSize, sort, categoryIds, keyword: filters.keyword || undefined,
+    minPrice: filters.minPrice === '' ? undefined : filters.minPrice, maxPrice: filters.maxPrice === '' ? undefined : filters.maxPrice,
+    onSale: Boolean(filters.onSale), comingSoon: filters.comingSoon ? true : undefined, minDiscount: minDiscount || undefined };
+  for (const [source, target] of Object.entries({ brand: 'brands', material: 'materials', color: 'colorIds', size: 'sizes',
+    warranty: 'warranties', waterResistance: 'waterResistances', wheel: 'wheels', zipper: 'zippers' })) {
+    const values = filterValues(filters[source]);
+    if (values.length) query[target] = values;
+  }
+  const key = JSON.stringify(query);
+  if (!pendingCatalogPages.has(key)) {
+    pendingCatalogPages.set(key, http.get('/api/public/products/page', { params: query, paramsSerializer: { indexes: null } })
+      .finally(() => pendingCatalogPages.delete(key)));
+  }
+  const result = await pendingCatalogPages.get(key);
+  if (filters.comingSoon && result.products.some((product) => product.comingSoon === false || product.colors?.length > 0)) {
+    throw new Error('Backend chưa áp dụng bộ lọc Sắp ra mắt. Hãy khởi động lại backend LAVEN rồi tải lại trang.');
+  }
+  return { ...result, products: result.products.map(presentProduct) };
 }

@@ -1,6 +1,15 @@
 // [TV1] Quản lý loại sản phẩm, sản phẩm, biến thể, màu, tồn kho, phí vận chuyển: UC17–UC20
 // Endpoint: /api/staff/products, /variants, /stocks, /colors, /categories, /ship-costs
 import http, { USE_MOCK } from '../api/http.js';
+import { queryClient } from '../lib/queryClient.js';
+
+const invalidate = (...keys) => (typeof queryClient === 'undefined'
+  ? Promise.resolve()
+  : Promise.all(keys.map((queryKey) => queryClient.invalidateQueries({ queryKey }))));
+const withInvalidation = (promise, ...keys) => promise.then(async (result) => {
+  await invalidate(...keys);
+  return result;
+});
 
 function todayProductPrefix() {
   const date = new Intl.DateTimeFormat('en-CA', {
@@ -41,42 +50,70 @@ export async function listProductsAdminPage({ keyword, category, status, page = 
 export const getProductAdmin = (id) => http.get(`/api/staff/products/${id}`);
 export const saveProduct = ({ productId, categoryId, ...body }) => {
   const product = USE_MOCK ? { ...body, categoryId } : { ...body, category: { categoryId } };
-  return productId ? http.put(`/api/staff/products/${productId}`, product) : http.post('/api/staff/products', product);
+  const req = productId ? http.put(`/api/staff/products/${productId}`, product) : http.post('/api/staff/products', product);
+  return withInvalidation(req, ['staff', 'products'], ['public', 'products'], ['public', 'filter-options'], ...(productId ? [['public', 'product', productId]] : []));
 };
-export const setProductStatus = (id, status, reason) => USE_MOCK || status
-  ? http.put(`/api/staff/products/${id}/status`, { status, reason })
-  : http.delete(`/api/staff/products/${id}`, { params: { reason } });
+export const setProductStatus = (id, status, reason) => withInvalidation(
+  USE_MOCK || status
+    ? http.put(`/api/staff/products/${id}/status`, { status, reason })
+    : http.delete(`/api/staff/products/${id}`, { params: { reason } }),
+  ['staff', 'products'], ['public', 'products'], ['public', 'filter-options'], ['public', 'product', id],
+);
 export const saveVariant = (productId, { variantId, size, ...specs }) => {
   const body = { size: size.trim(), originalPrice: Number(specs.originalPrice), ...Object.fromEntries(['weight', 'capacity', 'length', 'width', 'height']
     .map((key) => [key, specs[key] === '' || specs[key] == null ? null : Number(specs[key])])) };
-  return variantId ? http.put(`/api/staff/variants/${variantId}`, body) : http.post(`/api/staff/products/${productId}/variants`, body);
+  const req = variantId ? http.put(`/api/staff/variants/${variantId}`, body) : http.post(`/api/staff/products/${productId}/variants`, body);
+  return withInvalidation(req, ['staff', 'products'], ['public', 'products'], ['public', 'filter-options'], ['public', 'product', productId]);
 };
 export function setStock(variantId, colorId, stock, currentStock, imageUrl) {
   if (stock === '' || !Number.isInteger(Number(stock)) || Number(stock) < 0 || Number(stock) > 2147483647) {
     throw new Error('Tồn kho phải là số nguyên từ 0 đến 2.147.483.647.');
   }
-  if (USE_MOCK) return http.put('/api/staff/stocks', { variantId, colorId, stock, imageUrl });
-  const path = `/api/staff/stocks/${encodeURIComponent(variantId)}/${encodeURIComponent(colorId)}`;
-  return currentStock == null
-    ? http.post(path, null, { params: { quantity: Number(stock), imageUrl } })
-    : http.post(path + '/adjustment', null, { params: { delta: Number(stock) - currentStock } });
+  const req = USE_MOCK
+    ? http.put('/api/staff/stocks', { variantId, colorId, stock, imageUrl })
+    : (() => {
+        const path = `/api/staff/stocks/${encodeURIComponent(variantId)}/${encodeURIComponent(colorId)}`;
+        return currentStock == null
+          ? http.post(path, null, { params: { quantity: Number(stock), imageUrl } })
+          : http.post(path + '/adjustment', null, { params: { delta: Number(stock) - currentStock } });
+      })();
+  return withInvalidation(req, ['staff', 'stocks'], ['staff', 'dashboard'], ['staff', 'products'], ['public', 'products'], ['public', 'product']);
 }
 export const listColors = () => http.get('/api/staff/colors');
-export const updateStockImage = (variantId, colorId, imageUrl) => http.put(
-  `/api/staff/stocks/${encodeURIComponent(variantId)}/${encodeURIComponent(colorId)}/image`, { imageUrl },
+export const updateStockImage = (variantId, colorId, imageUrl) => withInvalidation(
+  http.put(`/api/staff/stocks/${encodeURIComponent(variantId)}/${encodeURIComponent(colorId)}/image`, { imageUrl }),
+  ['staff', 'stocks'], ['public', 'product'],
 );
-export const createColor = (colorId, name) => http.post('/api/staff/colors', { colorId, name });
-export const renameColor = (colorId, name) => http.put(`/api/staff/colors/${encodeURIComponent(colorId)}`, { name });
+export const createColor = (colorId, name) => withInvalidation(
+  http.post('/api/staff/colors', { colorId, name }),
+  ['staff', 'colors'], ['public', 'filter-options'], ['staff', 'stocks'],
+);
+export const renameColor = (colorId, name) => withInvalidation(
+  http.put(`/api/staff/colors/${encodeURIComponent(colorId)}`, { name }),
+  ['staff', 'colors'], ['public', 'filter-options'], ['staff', 'stocks'],
+);
 
 const draftPath = (id) => `/api/staff/products/${encodeURIComponent(id)}`;
-export const createProductDraft = (body) => http.post('/api/staff/products/drafts', body);
-export const publishProductDraft = (id) => http.post(draftPath(id) + '/publish');
+export const createProductDraft = (body) => withInvalidation(http.post('/api/staff/products/drafts', body), ['staff', 'products']);
+export const publishProductDraft = (id) => withInvalidation(
+  http.post(draftPath(id) + '/publish'),
+  ['staff', 'products'], ['public', 'products'], ['public', 'filter-options'], ['public', 'product', id],
+);
 export const getStaffProductImages = (id) => http.get(draftPath(id) + '/images');
 export const getStaffProductVariants = (id) => http.get(draftPath(id) + '/variants');
 export const getStaffProductStocks = (id) => http.get('/api/staff/stocks', { params: { productId: id } });
-export const saveStaffProductImage = (id, image) => http.post(draftPath(id) + '/images', image);
-export const setStaffProductCover = (id, imageId) => http.put(draftPath(id) + `/images/${encodeURIComponent(imageId)}/cover`);
-export const deleteStaffProductImage = (imageId) => http.delete(`/api/staff/images/${encodeURIComponent(imageId)}`);
+export const saveStaffProductImage = (id, image) => withInvalidation(
+  http.post(draftPath(id) + '/images', image),
+  ['public', 'product', id], ['staff', 'products'], ['public', 'products'],
+);
+export const setStaffProductCover = (id, imageId) => withInvalidation(
+  http.put(draftPath(id) + `/images/${encodeURIComponent(imageId)}/cover`),
+  ['public', 'product', id], ['staff', 'products'], ['public', 'products'],
+);
+export const deleteStaffProductImage = (imageId) => withInvalidation(
+  http.delete(`/api/staff/images/${encodeURIComponent(imageId)}`),
+  ['public', 'product'], ['staff', 'products'], ['public', 'products'],
+);
 
 export async function uploadProductImage(id, file, displayOrder) {
   if (USE_MOCK) {
@@ -105,17 +142,34 @@ export async function uploadProductImage(id, file, displayOrder) {
 export const listCategoriesAdmin = () => http.get('/api/staff/categories');
 export const listCategoryProductPage = (id, params) =>
   http.get('/api/staff/categories/' + encodeURIComponent(id) + '/products', { params });
-export const updateCategoryProductStatuses = (id, body) =>
-  http.post('/api/staff/categories/' + encodeURIComponent(id) + '/products/status', body);
-export const saveCategory = ({ categoryId, status, ...body }) => categoryId
-  ? http.put('/api/staff/categories/' + encodeURIComponent(categoryId), { ...body, status }, { params: { status } })
-  : http.post('/api/staff/categories', body);
+export const updateCategoryProductStatuses = (id, body) => withInvalidation(
+  http.post('/api/staff/categories/' + encodeURIComponent(id) + '/products/status', body),
+  ['staff', 'category', id], ['staff', 'categories'], ['public', 'categories'], ['staff', 'products'], ['public', 'products'], ['public', 'filter-options'],
+);
+export const saveCategory = ({ categoryId, status, ...body }) => withInvalidation(
+  categoryId
+    ? http.put('/api/staff/categories/' + encodeURIComponent(categoryId), { ...body, status }, { params: { status } })
+    : http.post('/api/staff/categories', body),
+  ['staff', 'categories'], ['public', 'categories'], ['public', 'products'], ['public', 'filter-options'],
+);
 export const listShipCostsAdmin = () => http.get('/api/staff/ship-costs');
-export const updateShipCost = (id, priceShip) => http.put(`/api/staff/ship-costs/${id}`, { priceShip });
+export const updateShipCost = (id, priceShip, city) => withInvalidation(
+  http.put(`/api/staff/ship-costs/${id}`, { priceShip, city }),
+  ['staff', 'ship-costs'], ['public', 'ship-costs'],
+);
 
-export const patchStaffProduct = (id, changes) => http.post(draftPath(id) + '/changes', changes);
-export const clearStaffProductCover = (id) => http.delete(draftPath(id) + '/images/cover');
-export const replaceStaffProductImage = (imageId, body) => http.put('/api/staff/images/' + encodeURIComponent(imageId), body);
+export const patchStaffProduct = (id, changes) => withInvalidation(
+  http.post(draftPath(id) + '/changes', changes),
+  ['staff', 'products'], ['public', 'products'], ['public', 'filter-options'], ['public', 'product', id],
+);
+export const clearStaffProductCover = (id) => withInvalidation(
+  http.delete(draftPath(id) + '/images/cover'),
+  ['public', 'product', id], ['staff', 'products'], ['public', 'products'],
+);
+export const replaceStaffProductImage = (imageId, body) => withInvalidation(
+  http.put('/api/staff/images/' + encodeURIComponent(imageId), body),
+  ['public', 'product'], ['staff', 'products'], ['public', 'products'],
+);
 
 const importPath = '/api/staff/products/import';
 export const getProductImportTemplate = (format) => http.get(importPath + '/template', { params: { format }, responseType: 'blob' });

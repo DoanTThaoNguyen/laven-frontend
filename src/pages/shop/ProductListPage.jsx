@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { Link, navigate, buildQuery } from '../../router.jsx';
 import { Icon } from '../../components/Icon.jsx';
 import CatalogResults from './CatalogResults.jsx';
+import useCatalogProducts from './useCatalogProducts.js';
 import CatalogFilterDrawer from './CatalogFilterDrawer.jsx';
 import SaleCatalog from './SaleCatalog.jsx';
-import { useAsync, Empty, ErrorBox } from '../../components/ui.jsx';
-import { getProducts, getCategories, getFilterOptions } from '../../services/productService.js';
+import { Empty, ErrorBox } from '../../components/ui.jsx';
+import { getProductsPage, getCategories, getFilterOptions } from '../../services/productService.js';
 import { resolveCatalogCategory } from '../../utils/catalogCategories.js';
 import { money } from '../../utils/format.js';
 import { encodeFilterValues, filterValues } from '../../utils/catalogFilterValues.js';
@@ -27,7 +29,7 @@ const extraFilters = [
   ['zipper', 'Khóa kéo', 'zippers'],
 ];
 const emptyFilters = {
-  minPrice: '', maxPrice: '', brand: '', color: '', material: '', onSale: '',
+  minPrice: '', maxPrice: '', brand: '', color: '', material: '', onSale: '', comingSoon: '',
   ...Object.fromEntries(extraFilters.map(([key]) => [key, ''])),
 };
 
@@ -128,12 +130,20 @@ function StandardProductList({ query }) {
   const set = (patch) => navigate('/products' + buildQuery({ ...productQuery, ...patch }));
   const { type, ...productQuery } = query;
   const queryKey = JSON.stringify(productQuery);
-  const products = useAsync(() => getProducts(productQuery), [queryKey]);
-  const categories = useAsync(getCategories, []);
-  const options = useAsync(getFilterOptions, []);
+  const products = useCatalogProducts(productQuery);
+  const categories = useQuery({
+    queryKey: ['public', 'categories'],
+    queryFn: getCategories,
+    staleTime: 5 * 60 * 1000,
+  });
+  const options = useQuery({
+    queryKey: ['public', 'filter-options'],
+    queryFn: getFilterOptions,
+    staleTime: 5 * 60 * 1000,
+  });
   const [showFilter, setShowFilter] = useState(false);
   const { name: categoryName } = resolveCatalogCategory(query.category, categories.data ?? []);
-  const visibleProducts = products.data;
+  const visibleProducts = products.products;
   const title = query.keyword ? `Kết quả cho “${query.keyword}”`
     : categoryName || (query.onSale ? 'Sản phẩm đang khuyến mãi' : 'Tất cả sản phẩm');
   const priceKey = `${query.minPrice ?? ''}:${query.maxPrice ?? ''}`;
@@ -159,8 +169,8 @@ function StandardProductList({ query }) {
   const filters = Object.fromEntries(Object.keys(emptyFilters).map((key) => [key, query[key] || '']));
   const countProducts = useCallback(async (draft) => {
     const params = { ...JSON.parse(queryKey), ...draft };
-    const list = await getProducts(Object.fromEntries(Object.entries(params).filter(([, value]) => value !== '')));
-    return list.length;
+    const page = await getProductsPage({ ...Object.fromEntries(Object.entries(params).filter(([, value]) => value !== '')), pageSize: 1 });
+    return page.total;
   }, [queryKey]);
   const activeFilters = [
     ...groups.filter((group) => group.multiple).flatMap((group) => {
@@ -170,6 +180,7 @@ function StandardProductList({ query }) {
     }),
     [(query.minPrice || query.maxPrice) && (currentPrice?.[2] || 'Khoảng giá tùy chọn'), { minPrice: '', maxPrice: '' }],
     [query.onSale && 'Đang giảm giá', { onSale: '' }],
+    [query.comingSoon && 'Sắp ra mắt', { comingSoon: '' }],
   ].filter(([value]) => Boolean(value));
   const drawerFilterCount = activeFilters.length;
 
@@ -178,12 +189,12 @@ function StandardProductList({ query }) {
       <div className="breadcrumb">
         <Link to="/">Trang chủ</Link> <Icon name="chevronRight" size={14} /> <span>{categoryName || 'Sản phẩm'}</span>
       </div>
-      <div className="catalog-heading">
+      {(!query.category || query.keyword) && <div className="catalog-heading">
         <div className="catalog-title-row">
           <h1 className="page-title">{title}</h1>
-          <span role="status">{products.loading ? 'Đang tìm sản phẩm…' : `${visibleProducts?.length ?? 0} sản phẩm`}</span>
+          <span role="status">{products.loading ? 'Đang tìm sản phẩm…' : `${products.total ?? 0} sản phẩm`}</span>
         </div>
-      </div>
+      </div>}
       <div className="catalog-toolbar">
         <div className="row catalog-tools">
           <button className="btn btn-outline catalog-filter-button" type="button" aria-haspopup="dialog" onClick={() => setShowFilter(true)}>
@@ -200,7 +211,7 @@ function StandardProductList({ query }) {
       </div>
       {showFilter && (
         <CatalogFilterDrawer key={JSON.stringify(query)} groups={groups} filters={filters} emptyFilters={emptyFilters}
-          count={products.loading ? null : visibleProducts?.length} countProducts={countProducts} optionsError={options.error}
+          count={products.loading ? null : products.total} countProducts={countProducts} optionsError={options.error}
           onDismiss={() => setShowFilter(false)}
           onApply={(draft) => { setShowFilter(false); set(draft); }} />
       )}
@@ -221,7 +232,7 @@ function StandardProductList({ query }) {
           Thử bỏ bớt bộ lọc hoặc tìm với từ khóa khác.
         </Empty></div>
       ) : (
-        <CatalogResults key={queryKey} products={visibleProducts} />
+        <CatalogResults key={queryKey} {...products} />
       )}
     </div>
   );

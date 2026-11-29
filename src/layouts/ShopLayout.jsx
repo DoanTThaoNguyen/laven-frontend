@@ -7,7 +7,7 @@ import AdvisorBot from '../components/AdvisorBot.jsx';
 import { ROLE, initials } from '../utils/format.js';
 import { USE_MOCK } from '../api/http.js';
 import { resolveCatalogCategory } from '../utils/catalogCategories.js';
-import { getProducts } from '../services/productService.js';
+import { getFilterOptions } from '../services/productService.js';
 
 /** Chỉ có khi chạy dữ liệu mẫu – nạp động để bản build thật không kèm dữ liệu giả */
 const resetMock = () => import('../mock/store.js').then((m) => m.resetMock());
@@ -103,16 +103,12 @@ function Header() {
   async function loadBrands() {
     if (brands || brandsRequest.current) return;
     setBrandError(false);
-    const request = getProducts();
+    const request = getFilterOptions();
     brandsRequest.current = request;
     try {
-      const entries = new Map();
-      for (const { brand, categoryName } of await request) {
-        if (!brand?.trim()) continue;
-        if (!entries.has(brand)) entries.set(brand, new Set());
-        if (categoryName) entries.get(brand).add(categoryName);
-      }
-      setBrands([...entries].sort(([a], [b]) => a.localeCompare(b, 'vi')));
+      const options = await request;
+      setBrands((options.brandCategories ?? options.brands.map((brand) => ({ brand, categories: [] }))).map(({ brand, categories }) => [brand, new Set(categories)])
+        .sort(([a], [b]) => a.localeCompare(b, 'vi')));
     } catch {
       setBrandError(true);
     } finally {
@@ -165,7 +161,7 @@ function Header() {
       }}>
         <div className="container">
           <Link to="/products" aria-current={allProducts ? 'page' : undefined}><Icon name="grid" size={17} /> Tất cả sản phẩm</Link>
-          <Link to="/ai-search" aria-current={path === '/ai-search' ? 'page' : undefined}>Tìm bằng AI</Link>
+          <Link to="/ai-search" aria-current={path === '/ai-search' ? 'page' : undefined}>Tìm kiếm thông minh</Link>
           <Link to="/products?category=vali" aria-current={isCat('vali') ? 'page' : undefined}>Vali</Link>
           <Link to="/products?category=balo" aria-current={isCat('balo') ? 'page' : undefined}>Balo</Link>
           <Link to="/products?category=tui-xach" aria-current={isCat('tui-xach') ? 'page' : undefined}>Túi xách</Link>

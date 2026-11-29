@@ -15,7 +15,8 @@ export function useAsync(fn, deps = [], refreshMs = 0) {
     const request = ++generation.current;
     pending.current = true;
     if (!background) setState((s) => ({ ...s, loading: true, error: null }));
-    return Promise.resolve().then(fn).then(
+    // StrictMode cleans up the first mount before this microtask runs.
+    return Promise.resolve().then(() => request === generation.current ? fn() : undefined).then(
       (data) => { if (request === generation.current) setState({ data, loading: false, error: null }); },
       (error) => { if (request === generation.current && !background) setState({ data: null, loading: false, error }); },
     ).finally(() => { if (request === generation.current) pending.current = false; });

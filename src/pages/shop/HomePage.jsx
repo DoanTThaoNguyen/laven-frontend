@@ -1,8 +1,9 @@
+import { useQuery } from '@tanstack/react-query';
 import { Link } from '../../router.jsx';
 import { Icon } from '../../components/Icon.jsx';
 import { HomeSaleShelf } from './SaleCatalog.jsx';
 import FeaturedShowroom from './FeaturedShowroom.jsx';
-import { useAsync, ProductImage } from '../../components/ui.jsx';
+import { ProductImage } from '../../components/ui.jsx';
 import { getCategories } from '../../services/productService.js';
 import { catalogGroupForName } from '../../utils/catalogCategories.js';
 
@@ -20,7 +21,11 @@ const benefits = [
 ];
 
 export default function HomePage() {
-  const categoryData = useAsync(getCategories, []);
+  const categoryData = useQuery({
+    queryKey: ['public', 'categories'],
+    queryFn: getCategories,
+    staleTime: 5 * 60 * 1000,
+  });
 
   return (
     <div className="container storefront-home">

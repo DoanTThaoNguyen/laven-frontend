@@ -9,7 +9,7 @@ import { useAsync, Spinner, ErrorBox } from '../../components/ui.jsx';
 import { BarChart } from '../../components/Charts.jsx';
 import { getDashboard, getDashboardSales } from '../../services/dashboardService.js';
 import { money } from '../../utils/format.js';
-import DashboardSales, { CategoryRevenueCard } from './DashboardSales.jsx';
+import DashboardSales, { TrendingProductsCard } from './DashboardSales.jsx';
 
 export default function DashboardPage() {
   const [refreshKey, setRefreshKey] = useState(0);
@@ -27,17 +27,18 @@ export default function DashboardPage() {
 
   const pendingActions = [
     ['Đơn chờ xác nhận', s?.todo?.pending, '/admin/orders?status=PENDING', 'Xác nhận để chuẩn bị hàng', 'warning'],
-    ['Chờ đối soát chuyển khoản', s?.todo?.waitingPay, '/admin/orders?paymentStatus=WAITING', 'Khách đã báo chuyển khoản', 'warning'],
+    ['Chờ xác nhận thanh toán', s?.todo?.waitingPay ?? 0, '/admin/orders?paymentStatus=WAITING', 'Đối soát và xác nhận giao dịch chuyển khoản', 'warning'],
     ['Chờ giao cho vận chuyển', s?.todo?.toShip, '/admin/orders?status=CONFIRMED', 'Đã xác nhận, cần nhập mã vận đơn', 'info'],
     ['Yêu cầu hoàn tiền', s?.todo?.returnRequested, '/admin/returns?status=REQUESTED', 'Cần duyệt hoặc từ chối', 'danger'],
     ['Hàng trả đang về', s?.todo?.returnInTransit, '/admin/returns?status=IN_TRANSIT', 'Kiểm tra và nhận hàng vào kho', 'info'],
     ['Chờ hoàn tiền', s?.todo?.refundPending, '/admin/orders?paymentStatus=REFUND_PENDING', 'Chuyển khoản hoàn cho khách', 'danger'],
-  ].filter(([, count]) => count > 0);
+  ].filter(([, count, to]) => count > 0 || to === '/admin/orders?paymentStatus=WAITING');
   const soonOutOfStock = s?.outOfStockCount == null ? null : s.lowStockCount - s.outOfStockCount;
 
   return (
     <AdminLayout
       title="Dashboard"
+      compactHeading
       actions={
         <div className="row" style={{ gap: 8 }}>
           <button type="button" onClick={reload} disabled={loading} className="btn btn-outline btn-sm" title="Tải lại số liệu">
@@ -116,12 +117,12 @@ export default function DashboardPage() {
               <div className="d">{soonOutOfStock == null ? 'Biến thể–màu còn tối đa 5 sản phẩm' : `${soonOutOfStock} biến thể–màu sắp hết · ${s.outOfStockCount} biến thể–màu hết hàng`}</div>
               <div className="d">Xem sản phẩm cần kiểm kho →</div>
             </Link>
-            <CategoryRevenueCard {...sales} />
+            <TrendingProductsCard refreshKey={refreshKey} />
             </div>
           </div>
           </>
         )}
-        <DashboardSales period={period} onPeriodChange={setPeriod} sales={sales} refreshKey={refreshKey} />
+        <DashboardSales period={period} onPeriodChange={setPeriod} sales={sales} />
       </div>
     </AdminLayout>
   );

@@ -1,5 +1,6 @@
 // Bảng định tuyến: mỗi đường dẫn → 1 trang. Có kiểm tra quyền theo role (giống SecurityConfig).
-import { useEffect } from 'react';
+import { lazy, Suspense, useEffect } from 'react';
+import { Spinner } from './components/ui.jsx';
 import { useDispatch } from 'react-redux';
 import { useLocation, matchPath, navigate } from './router.jsx';
 import { useAuth } from './store/hooks.js';
@@ -12,7 +13,7 @@ import AdminLayout from './layouts/AdminLayout.jsx';
 // Trang của TV nào chưa push thì App hiện thông báo "chưa có giao diện",
 // nên khung chung KHÔNG cần file tạm. Mỗi TV push đúng tên file + tên export là trang tự hiện.
 // ------------------------------------------------------------------
-const PAGE_FILES = import.meta.glob('./pages/**/*.jsx', { eager: true });
+const PAGE_FILES = import.meta.glob('./pages/**/*.jsx');
 
 function MissingPage({ file, admin }) {
   const box = (
@@ -28,8 +29,11 @@ function MissingPage({ file, admin }) {
 
 /** Lấy component từ file trang; chưa có file thì trả trang thông báo */
 function page(file, name = 'default') {
-  const Comp = PAGE_FILES[`./pages/${file}`]?.[name];
-  if (Comp) return Comp;
+  const load = PAGE_FILES[`./pages/${file}`];
+  if (load) return lazy(async () => {
+    const module = await load();
+    return { default: module[name] ?? (() => <MissingPage file={file} admin={file.startsWith('admin/')} />) };
+  });
   const admin = file.startsWith('admin/');
   return function Missing() { return <MissingPage file={file} admin={admin} />; };
 }
@@ -42,8 +46,7 @@ const CheckoutPage = page('shop/CheckoutPage.jsx');
 const PaymentPage = page('shop/PaymentPage.jsx');
 const PolicyPage = page('shop/PolicyPage.jsx');
 const AiSearchPage = page('shop/AiSearchPage.jsx'); // [TV2] Spring AI
-const NotFoundPage = PAGE_FILES['./pages/shop/NotFoundPage.jsx']?.default
-  || (({ forbidden }) => <div className="container page"><div className="card"><div className="empty"><h2>{forbidden ? 'Không có quyền truy cập' : 'Không tìm thấy trang'}</h2></div></div></div>);
+const NotFoundPage = page('shop/NotFoundPage.jsx');
 
 const LoginPage = page('auth/LoginPage.jsx');
 const RegisterPage = page('auth/RegisterPage.jsx');
@@ -131,6 +134,10 @@ function resolve(path) {
 }
 
 export default function App() {
+  return <Suspense fallback={<Spinner />}><RoutedApp /></Suspense>;
+}
+
+function RoutedApp() {
   const { path, query } = useLocation();
   const { user, isStaff } = useAuth();
   const dispatch = useDispatch();

@@ -52,10 +52,57 @@ export function CategoryRevenueCard({ data, loading, error, reload }) {
   );
 }
 
-export default function DashboardSales({ period, onPeriodChange, sales, refreshKey }) {
-  const { data, loading, error, reload } = sales;
+export function TrendingProductsCard({ refreshKey }) {
   const trending = useAsync(getFeaturedProducts, [refreshKey]);
   const trendingProducts = trending.data?.slice(0, 5) ?? [];
+
+  return (
+    <article className="card">
+      <div className="card-header"><h3 id="dashboard-trending-title">Top 5 sản phẩm thịnh hành</h3></div>
+      <div className="card-body">
+        <p className="muted small" id="dashboard-trending-formula">
+          Điểm 7 ngày = lượt xem × 1 + lượt thêm giỏ × 2 + số đơn mua thành công × 5.
+          Mỗi đơn đã hoàn tất được tính một lần cho từng sản phẩm.
+        </p>
+        {trending.loading ? <div role="status" aria-label="Đang tải sản phẩm thịnh hành"><Spinner /></div> : trending.error ? (
+          <div className="stack-sm"><ErrorBox error={trending.error} /><button type="button" className="btn btn-outline btn-sm" onClick={trending.reload}>Tải lại thịnh hành</button></div>
+        ) : trendingProducts.length ? (
+          <table className="table dashboard-trending-table" aria-labelledby="dashboard-trending-title" aria-describedby="dashboard-trending-formula">
+            <thead>
+              <tr>
+                <th scope="col">Sản phẩm</th>
+                <th scope="col" className="num">Thực bán</th>
+                <th scope="col" className="num">Xem</th>
+                <th scope="col" className="num">Thêm giỏ hàng</th>
+                <th scope="col" className="num">Tổng điểm</th>
+              </tr>
+            </thead>
+            <tbody>
+              {trendingProducts.map((product, index) => (
+                <tr key={product.productId}>
+                  <td>
+                    <Link className="dashboard-trending-product" to={`/admin/products/${encodeURIComponent(product.productId)}`}>
+                      <span className="dashboard-rank">{index + 1}</span>
+                      <span className="dashboard-best-image" aria-hidden="true"><ProductImage product={product} /></span>
+                      <strong>{product.productName || product.displayName}</strong>
+                    </Link>
+                  </td>
+                  <td className="num">{formatCount(product.purchaseCount)}</td>
+                  <td className="num">{formatCount(product.viewCount)}</td>
+                  <td className="num">{formatCount(product.addToCartCount)}</td>
+                  <td className="num"><strong>{formatCount(product.score)}</strong></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        ) : <p className="muted">Hiện chưa có sản phẩm thịnh hành.</p>}
+      </div>
+    </article>
+  );
+}
+
+export default function DashboardSales({ period, onPeriodChange, sales }) {
+  const { data, loading, error, reload } = sales;
 
   return (
     <section className="stack-sm dashboard-sales" aria-labelledby="dashboard-sales-heading">
@@ -90,54 +137,14 @@ export default function DashboardSales({ period, onPeriodChange, sales, refreshK
                         <span className="dashboard-rank">{index + 1}</span>
                         <span className="dashboard-best-image"><ProductImage product={product} /></span>
                         <strong>{product.productName}</strong>
-                        <span className="dashboard-net-quantity">{integer.format(product.netQuantity)} đã bán ròng</span>
+                        <span className="dashboard-net-quantity">{integer.format(product.netQuantity)} thực bán</span>
                       </Link>
                     </li>
                   ))}
                 </ol> : <p className="muted">Chưa có sản phẩm bán ròng trong kỳ.</p>}
               </div>
             </article>
-            <article className="card">
-              <div className="card-header"><h3 id="dashboard-trending-title">Top 5 sản phẩm thịnh hành</h3></div>
-              <div className="card-body">
-                <p className="muted small" id="dashboard-trending-formula">
-                  Điểm 7 ngày = lượt xem × 1 + lượt thêm giỏ × 2 + số đơn mua thành công × 5.
-                  Mỗi đơn đã hoàn tất được tính một lần cho từng sản phẩm.
-                </p>
-                {trending.loading ? <div role="status" aria-label="Đang tải sản phẩm thịnh hành"><Spinner /></div> : trending.error ? (
-                  <div className="stack-sm"><ErrorBox error={trending.error} /><button type="button" className="btn btn-outline btn-sm" onClick={trending.reload}>Tải lại thịnh hành</button></div>
-                ) : trendingProducts.length ? (
-                  <table className="table dashboard-trending-table" aria-labelledby="dashboard-trending-title" aria-describedby="dashboard-trending-formula">
-                    <thead>
-                      <tr>
-                        <th scope="col">Sản phẩm</th>
-                        <th scope="col" className="num">Thực bán</th>
-                        <th scope="col" className="num">Xem</th>
-                        <th scope="col" className="num">Thêm giỏ hàng</th>
-                        <th scope="col" className="num">Tổng điểm</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {trendingProducts.map((product, index) => (
-                        <tr key={product.productId}>
-                          <td>
-                            <Link className="dashboard-trending-product" to={`/admin/products/${encodeURIComponent(product.productId)}`}>
-                              <span className="dashboard-rank">{index + 1}</span>
-                              <span className="dashboard-best-image" aria-hidden="true"><ProductImage product={product} /></span>
-                              <strong>{product.productName || product.displayName}</strong>
-                            </Link>
-                          </td>
-                          <td className="num">{formatCount(product.purchaseCount)}</td>
-                          <td className="num">{formatCount(product.viewCount)}</td>
-                          <td className="num">{formatCount(product.addToCartCount)}</td>
-                          <td className="num"><strong>{formatCount(product.score)}</strong></td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                ) : <p className="muted">Hiện chưa có sản phẩm thịnh hành.</p>}
-              </div>
-            </article>
+            <CategoryRevenueCard {...sales} />
           </div>
         </>
       )}

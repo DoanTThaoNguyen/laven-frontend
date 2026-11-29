@@ -1,9 +1,11 @@
+import { useQuery } from '@tanstack/react-query';
 import { Link, buildQuery, navigate } from '../../router.jsx';
 import { Icon } from '../../components/Icon.jsx';
 import { discountPercent } from '../../components/ProductCard.jsx';
 import CatalogResults, { CatalogGrid } from './CatalogResults.jsx';
-import { Empty, ErrorBox, useAsync } from '../../components/ui.jsx';
-import { getCategories, getProducts } from '../../services/productService.js';
+import { Empty, ErrorBox } from '../../components/ui.jsx';
+import { getCategories, getProductsPage } from '../../services/productService.js';
+import useCatalogProducts from './useCatalogProducts.js';
 import { catalogGroupForName } from '../../utils/catalogCategories.js';
 
 const levels = [0, 15, 30, 50];
@@ -24,20 +26,23 @@ function saleUrl(filters = {}) {
 }
 
 function useSaleProducts() {
-  return useAsync(() => getProducts({ onSale: 1 }), []);
-}
-
-function groupSales(products = []) {
-  const groups = new Map();
-  for (const product of products) {
-    const group = catalogGroupForName(product.categoryName ?? '');
-    const key = group?.key ?? product.categoryId;
-    const label = group?.label ?? product.categoryName;
-    if (!key || !label) continue;
-    if (!groups.has(key)) groups.set(key, { key, label, products: [] });
-    groups.get(key).products.push(product);
-  }
-  return [...groups.values()].sort((a, b) => a.label.localeCompare(b.label, 'vi'));
+  return useQuery({
+    queryKey: ['public', 'products', 'sale-shelves'],
+    queryFn: async () => {
+      const categories = await getCategories();
+      const groups = new Map();
+      for (const category of categories) {
+        const group = catalogGroupForName(category.categoryName);
+        const key = group?.key ?? category.categoryId;
+        groups.set(key, { key, label: group?.label ?? category.categoryName });
+      }
+      const shelves = await Promise.all([...groups.values()].map(async (group) => ({ ...group,
+        products: (await getProductsPage({ category: group.key, onSale: 1, sort: 'discount_percent', pageSize: 4 })).products,
+      })));
+      return shelves.filter((group) => group.products.length).sort((a, b) => a.label.localeCompare(b.label, 'vi'));
+    },
+    staleTime: 2 * 60 * 1000,
+  });
 }
 
 function SaleLoading() {
@@ -47,8 +52,8 @@ function SaleLoading() {
 }
 
 export function HomeSaleShelf() {
-  const { data, loading, error } = useSaleProducts();
-  const groups = groupSales(data ?? []);
+  const { data, isPending: loading, error } = useSaleProducts();
+  const groups = data ?? [];
   if (!loading && !error && !groups.length) return null;
   return <section className="store-section home-sale">
     <div className="section-head">
@@ -71,21 +76,20 @@ export function HomeSaleShelf() {
 }
 
 export default function SaleCatalog({ query }) {
-  const { data, loading, error } = useSaleProducts();
-  const { data: categories } = useAsync(getCategories, []);
+  const { data: categories } = useQuery({
+    queryKey: ['public', 'categories'],
+    queryFn: getCategories,
+    staleTime: 5 * 60 * 1000,
+  });
   const categoryFilters = [...primaryCategories, ...(categories ?? [])
     .filter(({ categoryId, categoryName }) => categoryId && categoryName && !catalogGroupForName(categoryName))
     .map(({ categoryId, categoryName }) => ({ key: categoryId, label: categoryName }))];
-  const products = data ?? [];
-  const groups = groupSales(products);
   const category = query.category ?? '';
   const level = levels.includes(Number(query.minDiscount)) ? Number(query.minDiscount) : 0;
   const sort = Object.hasOwn(sorters, query.sort) ? query.sort : 'discount';
   const filters = { category, minDiscount: level || '', sort: sort === 'discount' ? '' : sort };
-  const selected = category
-    ? (groups.find(({ key }) => key === category)?.products ?? products.filter((product) => product.categoryId === category))
-    : products;
-  const matching = selected.filter((product) => discountPercent(product) >= level).sort(sorters[sort]);
+  const result = useCatalogProducts({ category, onSale: 1, minDiscount: level, sort: sort === 'discount' ? 'discount_percent' : sort });
+  const { products: matching, loading, error } = result;
 
   return <div className="container sale-catalog">
     <div className="sale-heading"><Icon name="flame" size={32} /><h1>Đang giảm giá</h1></div>
@@ -108,7 +112,7 @@ export default function SaleCatalog({ query }) {
       </label>
     </div>
     {loading ? <SaleLoading /> : error ? <ErrorBox error={error} /> : matching.length
-      ? <CatalogResults key={JSON.stringify(filters)} products={matching} saleBadge />
+      ? <CatalogResults key={JSON.stringify(filters)} {...result} saleBadge />
       : <Empty icon="tag" title="Không có sản phẩm phù hợp với ưu đãi đã chọn." />}
   </div>;
 }

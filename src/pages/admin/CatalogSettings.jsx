@@ -10,10 +10,10 @@ import { useToast } from '../../store/hooks.js';
 import { money } from '../../utils/format.js';
 
 const PRODUCT_STATES = [
-  { key: 'all', title: 'Tất cả trạng thái', tone: 'neutral' },
   { key: 'selling', title: 'Đang bán', tone: 'success' },
   { key: 'stopped', title: 'Ngừng bán', tone: 'neutral' },
   { key: 'draft', title: 'Bản nháp', tone: 'warning' },
+  { key: 'all', title: 'Tất cả trạng thái', tone: 'neutral' },
 ];
 
 function CategoryForm({ category, onSave, onCancel, onBusy }) {
@@ -52,7 +52,10 @@ function CategoryForm({ category, onSave, onCancel, onBusy }) {
     }
   }
 
-  const form = <form className={category ? 'stack' : 'card-body stack'} onSubmit={submit}>
+  const form = <form className="stack" onSubmit={submit}>
+      {category && <Field label="ID danh mục">
+        <input className="input" aria-label="ID danh mục" value={category.categoryId} readOnly />
+      </Field>}
       <Field label="Tên loại" required>
         <input className="input" aria-label="Tên loại" required maxLength={100} autoFocus
           value={values.categoryName} onChange={set('categoryName')} disabled={busy} />
@@ -78,14 +81,10 @@ function CategoryForm({ category, onSave, onCancel, onBusy }) {
       </div>
     </form>;
 
-  if (category) {
-    return <Modal title="Sửa loại sản phẩm" onClose={() => { if (!busy) onCancel(); }}>{form}</Modal>;
-  }
-
-  return <section className="card" aria-labelledby="category-editor-title">
-    <div className="card-header"><h3 id="category-editor-title">Thêm loại sản phẩm</h3></div>
+  return <Modal title={category ? 'Sửa loại sản phẩm' : 'Thêm loại sản phẩm'}
+    onClose={() => { if (!busy) onCancel(); }}>
     {form}
-  </section>;
+  </Modal>;
 }
 
 const EMPTY_TAIL = { products: [], nextPage: undefined, loading: false, error: null };
@@ -114,7 +113,7 @@ function CategoryProducts({ category, onEdit, saving }) {
   const { categoryId } = category;
   const toast = useToast();
   const [brand, setBrand] = useState('');
-  const [status, setStatus] = useState('all');
+  const [status, setStatus] = useState('selling');
   const products = useAsync(() => listCategoryProductPage(categoryId, { brand, status, page: 0 }), [categoryId, brand, status]);
   const [tail, setTail] = useState(EMPTY_TAIL);
   const [selected, setSelected] = useState(() => new Set());
@@ -282,7 +281,8 @@ function CategoryProducts({ category, onEdit, saving }) {
             </tr></thead>
             <tbody>{visible.map((product) => {
               const isDraft = product.expectedImageCount != null;
-              const state = isDraft ? PRODUCT_STATES[3] : product.status && category.status ? PRODUCT_STATES[1] : PRODUCT_STATES[2];
+              const stateKey = isDraft ? 'draft' : product.status && category.status ? 'selling' : 'stopped';
+              const state = PRODUCT_STATES.find(({ key }) => key === stateKey);
               const stoppedByCategory = product.status && !category.status && state.key === 'stopped';
               return <tr key={product.productId} className="category-product-row">
                 <td className="category-select-cell">
@@ -327,7 +327,7 @@ export function CategoriesPage() {
     const saved = await saveCategory(values);
     setSelectedId(saved.categoryId);
     setEditor(null);
-    await categories.refresh();
+    await categories.reload();
     toast.success('Đã lưu loại sản phẩm');
   }
 
@@ -367,13 +367,13 @@ export function CategoriesPage() {
             </table>
           </div> : <div className="card-body"><Empty title="Chưa có loại sản phẩm" /></div>}
         </section>
-        {editor === 'new' && <CategoryForm
-          onSave={save} onCancel={() => setEditor(null)} onBusy={setSaving} />}
       </div>
       {selected ? <CategoryProducts key={selected.categoryId + ':' + selected.status} category={selected}
         saving={saving} onEdit={() => setEditor(selected.categoryId)} /> :
         <section className="card card-body"><Empty title="Chọn loại sản phẩm" /></section>}
     </div>
+    {editor === 'new' && <CategoryForm
+      onSave={save} onCancel={() => setEditor(null)} onBusy={setSaving} />}
     {editor != null && editor !== 'new' && selected?.categoryId === editor &&
       <CategoryForm key={editor} category={selected} onSave={save}
         onCancel={() => setEditor(null)} onBusy={setSaving} />}
@@ -409,7 +409,7 @@ export function ShipCostsPage() {
     setSaving(true);
     setSaveErrors({});
     try {
-      const results = await Promise.allSettled(changes.map(({ shipCostId, fee }) => updateShipCost(shipCostId, fee)));
+      const results = await Promise.allSettled(changes.map(({ shipCostId, fee, city }) => updateShipCost(shipCostId, fee, city)));
       const saved = {};
       const failed = {};
       results.forEach((result, index) => {

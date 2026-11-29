@@ -112,6 +112,11 @@ export default function CatalogFilterDrawer({ groups, filters, emptyFilters, cou
               onChange={(event) => setDraft((previous) => ({ ...previous, onSale: event.target.checked ? '1' : '' }))} />
             Chỉ xem sản phẩm đang giảm giá
           </label>
+          <label className="checkbox filter-drawer-sale">
+            <input type="checkbox" checked={!!draft.comingSoon}
+              onChange={(event) => setDraft((previous) => ({ ...previous, comingSoon: event.target.checked ? '1' : '' }))} />
+            Chỉ xem sản phẩm sắp ra mắt
+          </label>
         </div>
         <footer className="filter-drawer-footer">
           <button type="button" className="btn btn-outline" disabled={!hasFilters} onClick={() => setDraft(emptyFilters)}>Xóa lọc</button>

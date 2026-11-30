@@ -58,6 +58,7 @@ function MessageList({ messages, customerId, staffView, empty, historyControls, 
 }
 
 function ChatInput({ onSend }) {
+  const inputRef = useRef(null);
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
   const [error, setError] = useState(null);
@@ -73,13 +74,14 @@ function ChatInput({ onSend }) {
       setError(failure);
     } finally {
       setSending(false);
+      inputRef.current?.focus({ preventScroll: true });
     }
   }
   return (
     <>
       <ErrorBox error={error} />
       <form className="chat-input" onSubmit={submit}>
-        <input className="input" aria-label="Nhập tin nhắn" placeholder="Nhập tin nhắn…" maxLength={1000} value={text} disabled={sending} onChange={(e) => setText(e.target.value)} />
+        <input ref={inputRef} className="input" aria-label="Nhập tin nhắn" placeholder="Nhập tin nhắn…" maxLength={1000} value={text} readOnly={sending} onChange={(e) => setText(e.target.value)} />
         <button className="btn btn-primary btn-icon" style={{ width: 40, height: 40 }} disabled={!text.trim() || sending} aria-label={sending ? 'Đang gửi' : 'Gửi'}><Icon name="send" size={18} /></button>
       </form>
     </>

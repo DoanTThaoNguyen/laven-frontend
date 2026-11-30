@@ -1,130 +1,117 @@
 # LAVEN – Frontend (React + Vite)
 
-Giao diện website bán vali, túi xách, balo LAVEN – bài tập lớn môn Lập trình WWW (Java).
-Frontend có chế độ dữ liệu mẫu và chế độ gọi backend Spring Boot.
-Công nghệ: React 18 + Vite, Redux Toolkit (state), axios (gọi API).
+Đồ án môn học **Lập trình WWW (Java)** – Giao diện người dùng (SPA) cho hệ thống thương mại điện tử bán vali, túi xách, balo **LAVEN**, kết nối trực tiếp với **Backend Spring Boot** (`http://localhost:8080`).
 
-## Chạy thử
+---
 
+## 1. Giới thiệu chung
+
+- **Tên đề tài:** LAVEN – Website bán vali, túi xách, balo trực tuyến.
+- **Môn học:** Lập trình WWW (Java).
+- **Phạm vi Frontend:**
+  - **Phân hệ Khách hàng:** Trang chủ, danh sách & bộ lọc sản phẩm, tìm kiếm ngữ nghĩa AI, chi tiết sản phẩm theo biến thể màu sắc/kích cỡ, giỏ hàng, áp dụng mã khuyến mãi, đặt hàng (COD & VietQR), theo dõi trạng thái đơn, yêu cầu trả hàng/hoàn tiền và chat trực tuyến với nhân viên.
+  - **Phân hệ Nhân viên & Quản trị:** Dashboard tổng quan & phân tích bán hàng, quản lý loại sản phẩm, sản phẩm, biến thể & tồn kho (`delta`), tải ảnh trực tiếp lên Cloudinary, nhập nhanh sản phẩm Excel/CSV, cấu hình phí vận chuyển, quản lý đơn hàng/trả hàng, khuyến mãi, khách hàng, nhân viên và chat hỗ trợ khách hàng.
+
+---
+
+## 2. Công nghệ sử dụng
+
+- **Core:** React `18.3.1`, Vite `5.4.11`.
+- **Quản lý State & API:** Redux Toolkit (`@reduxjs/toolkit`), TanStack React Query `v5`, Axios (`1.21.1`).
+- **Tích hợp trực tiếp:**
+  - **Firebase Web SDK (`13.4.0`):** Kết nối Realtime Database bằng Firebase Custom Token lấy từ Backend (`GET /api/chat/session`).
+  - **Cloudinary Direct Upload:** Tải ảnh sản phẩm trực tiếp từ trình duyệt lên Cloudinary qua chữ ký số do Backend cấp.
+
+---
+
+## 3. Cấu trúc thư mục chính
+
+```text
+laven-frontend/
+├── src/
+│   ├── api/                    # Cấu hình Axios (http.js) & quản lý phiên JWT (session.js)
+│   ├── assets/                 # Tài nguyên hình ảnh giao diện
+│   ├── components/             # Component dùng chung (ProductCard, ChatWidget, Charts, SimilarProducts...)
+│   ├── layouts/                # Bố cục ShopLayout (Khách hàng) & AdminLayout (Quản trị)
+│   ├── pages/
+│   │   ├── account/            # Thông tin tài khoản, lịch sử đơn hàng, yêu cầu trả hàng
+│   │   ├── admin/              # Dashboard, Thống kê, Sản phẩm, Loại sản phẩm, Tồn kho, Đơn hàng, Phí ship, Chat
+│   │   ├── auth/               # Đăng nhập, Đăng ký, Quên/Đặt lại mật khẩu
+│   │   └── shop/               # Trang chủ, Danh sách, Chi tiết sản phẩm, Giỏ hàng, Đặt hàng, Thanh toán VietQR, Tìm kiếm AI
+│   ├── services/               # Tầng gọi API Backend (productService, cartService, orderService, firebaseChatService...)
+│   ├── store/                  # Redux store (authSlice, cartSlice, toastSlice)
+│   ├── styles/                 # CSS giao diện cửa hàng & quản trị
+│   └── utils/                  # Hàm định dạng tiền tệ, ngày giờ, tính giá
+├── tests/                      # Unit test Frontend (*.test.mjs)
+├── .env.example                # Mẫu cấu hình biến môi trường
+└── package.json
+```
+
+---
+
+## 4. Hướng dẫn cài đặt và chạy Frontend (Kết nối dữ liệu thật từ Backend)
+
+### Yêu cầu môi trường
+- **Node.js 18+** và **npm** (`node -v`, `npm -v`).
+- **Backend LAVEN** đã được khởi động và chạy tại `http://localhost:8080`.
+
+### Bước 1: Clone repository và cài đặt thư viện
 ```powershell
-git clone <link-repo>
+git clone <link-repository-frontend>
 cd laven-frontend
 npm install
-copy .env.example .env
-npm run dev          # mở http://localhost:5173
 ```
 
-Trang của TV nào chưa push sẽ hiện **"Trang chưa có giao diện"** – `App.jsx` tự tìm các trang đang có trong `src/pages`, khung chung không có file tạm.
-Khi `VITE_USE_MOCK=true`, trang đăng nhập có tài khoản mẫu cho khách hàng, nhân viên và quản trị viên.
-
-### Thử mã ưu đãi bằng dữ liệu mẫu
-
-Đặt `VITE_USE_MOCK=true` trong `.env`, khởi động lại Vite và chọn tài khoản mẫu **Khách thử ưu đãi** trên trang đăng nhập. Mở **Giỏ hàng → Đặt hàng**. Tài khoản này có sẵn một vali và địa chỉ giao hàng tại Hà Nội để thử các tình huống sau.
-
-| Mã | Cách thử |
-|---|---|
-| `DEMOORDER50` | Chọn trong mã giảm đơn hàng. |
-| `DEMOSHIP20` | Chọn trong mã giảm phí vận chuyển và dùng cùng mã giảm đơn hàng. |
-| `DEMOHAND30` | Nhập vào ô **Nhập mã ưu đãi**. Mã này thay mã giảm đơn hàng và giữ mã vận chuyển. |
-| `DEMOHIGH50` | Không xuất hiện trong danh sách vì đơn chưa đạt tối thiểu. Nhập tay để xem thông báo từ chối. |
-
-Dùng **Đặt lại dữ liệu mẫu** nếu muốn khôi phục giỏ và các mã đã dùng sau khi đặt thử. Thao tác này xóa các thay đổi trong dữ liệu mẫu của trình duyệt.
-
-### Kết nối backend thật
-
-1. Chạy backend LAVEN với cơ sở dữ liệu đã cấu hình. Kiểm tra `http://localhost:8080/api/public/categories` trả về JSON.
-2. Trong `.env` của frontend, đặt `VITE_USE_MOCK=false` và `VITE_API_URL=http://localhost:8080`.
-3. Khởi động lại `npm run dev`, mở `http://localhost:5173` và đăng nhập bằng tài khoản trong backend. Nếu frontend chạy ở origin khác, thêm đúng origin đó vào `APP_CORS_ORIGINS` của backend.
-
-Luồng đã đối chiếu với API Spring Boot gồm danh mục, chi tiết sản phẩm, giỏ hàng, đặt hàng, đơn của khách và VietQR. API danh sách sản phẩm công khai hiện chỉ trả giá bán, nên frontend chỉ có thể hiện giá khuyến mãi chính xác ở các API có trả dữ liệu giảm giá, như giỏ hàng và xem trước đơn.
-
-Trong chế độ backend thật, chat lấy phiên Firebase qua `GET /api/chat/session` và đọc, ghi ở `chats/{customerId}/messages` trong Realtime Database do backend cấu hình. Backend cần bật chat Firebase và cơ sở dữ liệu cần dùng rules của dự án backend. Tin nhắn của chế độ mẫu chỉ nằm trên trình duyệt.
-
-## Phân công giao diện
-
-### Dùng chung – KHÔNG tự sửa, muốn sửa phải báo cả nhóm
-
-| Nhóm | File |
-|---|---|
-| Cấu hình | `package.json`, `vite.config.js`, `index.html`, `.gitignore`, `.env.example`, `README.md` |
-| Khung app | `src/main.jsx`, `src/App.jsx` (bảng route), `src/router.jsx` |
-| Giao diện chung | `src/styles/*`, `src/layouts/*`, `src/components/Icon.jsx`, `ui.jsx`, `ProductArt.jsx`, `Charts.jsx`, `Toaster.jsx`, `src/pages/account/AccountShell.jsx` |
-| State (Redux) | `src/store/*` (authSlice, cartSlice, toastSlice, hooks.js) |
-| Tiện ích | `src/utils/format.js`, `src/utils/pricing.js` |
-| Gọi API | `src/api/http.js` (axios), `src/api/session.js`, `src/services/*` |
-| Dữ liệu giả | `src/mock/*` (routes.js, handlers/, db.json) – bỏ khi có backend |
-
-### TV1 – Loại sản phẩm, sản phẩm (biến thể, màu), Cloudinary, API ngân hàng, chat, phí vận chuyển, Dashboard
-
-| File | Màn hình |
-|---|---|
-| `src/pages/shop/HomePage.jsx` | Trang chủ |
-| `src/pages/shop/ProductListPage.jsx` | Danh sách + bộ lọc sản phẩm |
-| `src/pages/shop/ProductDetailPage.jsx` | Chi tiết sản phẩm |
-| `src/pages/shop/PaymentPage.jsx` | Thanh toán VietQR |
-| `src/pages/admin/ProductsAdmin.jsx` | Quản lý sản phẩm + ảnh Cloudinary |
-| `src/pages/admin/InventoryPage.jsx` | Biến thể & tồn kho |
-| `src/pages/admin/CatalogSettings.jsx` | Loại sản phẩm, Phí vận chuyển |
-| `src/pages/admin/ChatConsolePage.jsx` | Chat với khách (nhân viên) |
-| `src/components/ProductCard.jsx`, `ChatWidget.jsx` | Thẻ sản phẩm, bong bóng chat |
-| `src/pages/admin/DashboardPage.jsx` | Dashboard (tổng quan quản trị) |
-
-### TV2 – Spring Security, tài khoản, xác thực Gmail, khuyến mãi, giỏ hàng, Thống kê (Nguyên)
-
-| File | Màn hình |
-|---|---|
-| `src/pages/auth/LoginPage.jsx` | Đăng nhập |
-| `src/pages/auth/RegisterPage.jsx` | Đăng ký |
-| `src/pages/auth/PasswordPages.jsx` | Quên / đặt lại mật khẩu, xác thực email |
-| `src/pages/account/AccountPages.jsx` | Hồ sơ, đổi mật khẩu, mã khuyến mãi của tôi |
-| `src/pages/shop/CartPage.jsx` | Giỏ hàng |
-| `src/pages/admin/PromotionsAdmin.jsx` | Quản lý khuyến mãi |
-| `src/pages/admin/CustomersAdmin.jsx` | Quản lý khách hàng (khóa / mở khóa) |
-| `src/pages/admin/AdminOnly.jsx` | Nhân viên, KM bồi thường |
-| `src/pages/admin/StatisticsPage.jsx` | Thống kê: doanh thu, tồn kho, bán chạy, khuyến mãi |
-
-### TV3 – Đặt hàng, hủy đơn, hoàn tiền (khách và nhân viên), trang chính sách, 404
-
-| File | Màn hình |
-|---|---|
-| `src/pages/shop/CheckoutPage.jsx` | Đặt hàng |
-| `src/pages/account/OrderPages.jsx` | Đơn hàng của tôi, chi tiết đơn, hủy đơn |
-| `src/pages/account/ReturnRequestPage.jsx` | Yêu cầu trả hàng |
-| `src/pages/admin/OrdersAdmin.jsx` | Quản lý đơn, xác nhận thanh toán / hoàn tiền |
-| `src/pages/admin/ReturnsAdmin.jsx` | Trả hàng / giao thất bại |
-| `src/pages/shop/PolicyPage.jsx`, `NotFoundPage.jsx` | Chính sách, 404 |
-| `src/components/OrderParts.jsx`, `src/utils/order.js` | Khối hiển thị đơn, điều kiện trả hàng |
-
-## Quy tắc khi push
-
-1. **Chỉ thêm / sửa file của mình**, đặt **đúng đường dẫn, đúng tên file và tên export** như bảng trên (ví dụ `export function AdminOrdersPage()` trong `src/pages/admin/OrdersAdmin.jsx`). `App.jsx` tự nhận trang, không ai phải sửa `App.jsx`.
-2. **File dùng chung** muốn sửa (thêm màu, thêm route, thêm hàm service…) → nhắn nhóm trước, làm trong 1 Pull Request riêng.
-3. Mỗi người làm trên **nhánh riêng**, không push thẳng vào `main`.
-4. Trước khi bắt đầu làm: `git pull origin main`. Trước khi tạo Pull Request: chạy `npm run build` không lỗi.
-5. Không đưa lên Git: `node_modules/`, `dist/`, `.env`.
-
+### Bước 2: Cấu hình tệp `.env`
+Tạo tệp `.env` từ tệp mẫu `.env.example`:
 ```powershell
-git checkout -b tv1-giao-dien          # tv2-giao-dien / tv3-giao-dien
-# ...chép / sửa file của mình...
-git add .
-git commit -m "TV1: giao diện sản phẩm, tồn kho, chat"
-git push origin tv1-giao-dien          # rồi lên GitHub tạo Pull Request vào main
+Copy-Item .env.example .env
 ```
 
-## Khi nối backend (giai đoạn sau)
-
-Trang chỉ gọi hàm trong `src/services/*.js`; mỗi hàm là 1 request REST (axios). Danh sách đầy đủ endpoint backend
-cần làm nằm ở `src/mock/routes.js`. Khi backend xong, sửa `.env`:
-
-```
+Mở tệp `.env` và cấu hình trỏ về địa chỉ Backend thật của bạn *(ví dụ Backend chạy trên cổng `8080`)*:
+```properties
+# Địa chỉ Backend Spring Boot LAVEN
 VITE_API_URL=http://localhost:8080
+
+# Chạy với dữ liệu thật từ Backend
 VITE_USE_MOCK=false
 ```
 
-Nếu backend đặt URL khác thì người phụ trách sửa chuỗi URL trong service của mình:
+> **Lưu ý:** Nếu Frontend chạy ở cổng hoặc tên miền khác với `http://localhost:5173`, cần thêm đúng origin đó vào biến `APP_CORS_ORIGINS` trong tệp `.env` của Backend `LAVEN` để không bị chặn CORS.
 
-| Service | Người phụ trách |
-|---|---|
-| `productService.js`, `productAdminService.js`, `chatService.js`, `dashboardService.js` | TV1 |
-| `authService.js`, `cartService.js`, `promotionService.js`, `promotionAdminService.js`, `customerAdminService.js`, `adminService.js`, `statisticsService.js` | TV2 |
-| `orderService.js`, `orderAdminService.js`, `returnAdminService.js` | TV3 |
+### Bước 3: Khởi chạy ứng dụng
+```powershell
+npm run dev
+```
+Mở trình duyệt truy cập: **`http://localhost:5173`**.
+
+*(Kiểm tra nhanh: Trang chủ hiển thị danh mục và sản phẩm lấy trực tiếp từ API `/api/public/categories` và `/api/public/products` của Backend).*
+
+---
+
+## 5. Chạy Test & Build Production
+
+### 5.1. Chạy Unit Test Frontend
+```powershell
+npm test
+```
+Lệnh này thực thi `node --test tests/*.test.mjs`.
+- **PASS:** Tất cả các test case đều hiển thị dấu tích xanh (`ok`), dòng tổng kết báo `fail 0`.
+- **FAIL:** Có test case báo `not ok` (`fail > 0`) kèm chi tiết lỗi `Expected` vs `Actual`.
+
+### 5.2. Build bản Production
+```powershell
+npm run build
+```
+Mã nguồn đóng gói sẽ được xuất ra thư mục `dist/`. Có thể xem trước bản build bằng lệnh:
+```powershell
+npm run preview
+```
+
+---
+
+## 6. Lưu ý tích hợp chính với Backend
+
+1. **Thanh toán VietQR (SePay):** Trang thanh toán đọc mã QR và trạng thái thanh toán (`paymentStatus`) từ Backend (`GET /api/customer/orders/{id}/payment-qr`). Trạng thái `PAID` được Backend tự động cập nhật khi nhận Webhook từ SePay.
+2. **Tải ảnh sản phẩm Cloudinary:** Trang quản trị sản phẩm thực hiện quy trình 3 bước (xin chữ ký từ Backend → tải thẳng lên Cloudinary → gửi `secure_url` về Backend lưu DB).
+3. **Chat trực tuyến Firebase:** Khi người dùng đăng nhập, Frontend gọi `GET /api/chat/session` để nhận Firebase Custom Token và đọc/ghi tin nhắn thời gian thực tại `chats/{customerId}/messages`.

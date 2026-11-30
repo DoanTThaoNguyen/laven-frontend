@@ -7,6 +7,7 @@ import { cancelByStaff, cancelManyByStaff, confirmManualPayment, getOrder, listO
 import { fmtDateTime, money, ORDER_STATUS, PAYMENT_METHOD, PAYMENT_STATUS } from '../../utils/format.js';
 import { canCancel, refundAmountOf, staffOrderActions } from '../../utils/order.js';
 import { FilterActions, RangeField, RecordsTable, RecordLink, StatusSelect } from './RecordsTable.jsx';
+import { useToast } from '../../store/hooks.js';
 
 const PRODUCT_LIMIT = 50;
 const productLabel = (product) => [product.brand, product.productName].filter(Boolean).join(' ');
@@ -192,13 +193,86 @@ const ACTIONS = {
     message: (o) => `Xác nhận đã chuyển khoản hoàn ${money(refundAmountOf(o))} cho khách?`,
     run: (o) => updatePayment(o.orderId, 'REFUNDED'),
   },
-  cancel: {
-    label: 'Hủy đơn', danger: true, input: 'Lý do hủy',
-    note: 'Hệ thống tự cấp mã bồi thường cho khách và cộng lại tồn kho.',
-    run: (o, reason) => cancelByStaff(o.orderId, reason),
-  },
+  // Hủy đơn có luồng riêng (StaffCancelModal) theo use case 2.4.2, không dùng ReasonModal chung
+  cancel: { label: 'Hủy đơn hàng', danger: true },
   manualPayment: { label: 'Xác nhận chuyển khoản thủ công' },
 };
+
+const CANCEL_REASON_MAX = 500;
+
+/**
+ * [TV2] Use case 2.4.2 Hủy đơn hàng (Staff):
+ * bước 2 kiểm tra thanh toán (luồng 2.1–2.2) → bước 3–6 nhập và kiểm tra lý do (luồng 6.1)
+ * → bước 7–8 hộp thoại xác nhận (luồng 8.1–8.2) → gọi API → bước 16 thông báo thành công.
+ */
+function StaffCancelModal({ order, onClose, onDone }) {
+  const toast = useToast();
+  // Bước 2: đơn đang chờ xác nhận chuyển khoản thì báo luôn, không cho nhập lý do
+  const [step, setStep] = useState(order.paymentStatus === 'WAITING' ? 'blocked' : 'reason');
+  const [reason, setReason] = useState('');
+  const [reasonError, setReasonError] = useState('');
+  const [error, setError] = useState(null);
+  const [busy, setBusy] = useState(false);
+
+  // Bước 6: lý do không rỗng, tối đa 500 ký tự (câu báo lỗi giống backend)
+  function checkReason() {
+    const clean = reason.trim();
+    if (!clean) return setReasonError('Lý do hủy đơn không được để trống');
+    if (clean.length > CANCEL_REASON_MAX) return setReasonError('Lý do hủy đơn không được vượt quá 500 ký tự');
+    setReasonError('');
+    setStep('confirm');
+  }
+
+  // Bước 8: nhân viên chọn "Xác nhận" → backend hủy đơn, cấp mã bồi thường, cộng kho
+  async function confirmCancel() {
+    setBusy(true);
+    setError(null);
+    try {
+      await cancelByStaff(order.orderId, reason.trim());
+      toast.success('Hủy đơn hàng thành công');   // bước 16
+      onClose();
+      await onDone();
+    } catch (failure) {
+      setError(failure);   // ví dụ đơn vừa chuyển sang chờ xác nhận thanh toán ở máy khác
+      setBusy(false);
+    }
+  }
+
+  if (step === 'blocked') {
+    // Luồng 2.1–2.2: hiện thông báo, nhân viên bấm "Xác nhận" là kết thúc
+    return <Modal title="Hủy đơn hàng" onClose={onClose}
+      footer={<button className="btn btn-primary" onClick={onClose}>Xác nhận</button>}>
+      <div className="alert alert-warning">Đơn hàng đang chờ xác nhận thanh toán, không thể hủy</div>
+    </Modal>;
+  }
+
+  if (step === 'confirm') {
+    // Bước 7; luồng 8.1–8.2: "Quay lại" đóng hộp thoại, giữ nguyên đơn hàng
+    return <Modal title="Xác nhận hủy đơn hàng" onClose={busy ? undefined : onClose} footer={<>
+      <button className="btn btn-outline" disabled={busy} onClick={onClose}>Quay lại</button>
+      <button className="btn btn-danger" disabled={busy} onClick={confirmCancel}>{busy ? 'Đang xử lý…' : 'Xác nhận'}</button>
+    </>}>
+      <p>Bạn có chắc chắn muốn hủy đơn hàng này không?</p>
+      <p className="muted small mb-0">Đơn {order.orderId} · Lý do: {reason.trim()}</p>
+      <ErrorBox error={error} />
+    </Modal>;
+  }
+
+  // Bước 3–5: form nhập lý do
+  return <Modal title="Hủy đơn hàng" onClose={onClose} footer={<>
+    <button className="btn btn-outline" onClick={onClose}>Đóng</button>
+    <button className="btn btn-danger" onClick={checkReason}>Xác nhận hủy đơn hàng</button>
+  </>}>
+    <p className="muted small">Hệ thống tự cấp mã bồi thường cho khách và cộng lại tồn kho.</p>
+    <div className="field">
+      <label className="label" htmlFor="staff-cancel-reason">Lý do hủy<span className="req">*</span></label>
+      <textarea className="textarea" id="staff-cancel-reason" value={reason}
+        onChange={(event) => { setReason(event.target.value); setReasonError(''); }} />
+      <span className="xs muted">{reason.trim().length}/{CANCEL_REASON_MAX} ký tự</span>
+      {reasonError && <span className="field-error">{reasonError}</span>}
+    </div>
+  </Modal>;
+}
 
 const nowInput = () => {
   const date = new Date();
@@ -296,6 +370,7 @@ function OrderDetail({ params }) {
       </section>
     </div>}
     {actionKey === 'manualPayment' && <ManualPaymentModal order={order} onClose={close} onDone={result.reload} />}
+    {actionKey === 'cancel' && <StaffCancelModal order={order} onClose={close} onDone={result.reload} />}
     {action?.input && <ReasonModal title={action.label} label={action.input} danger={action.danger} confirmText="Xác nhận" onClose={close} onSubmit={submit}>
       {action.note && <p className="muted small">{action.note}</p>}
     </ReasonModal>}

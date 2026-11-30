@@ -40,7 +40,8 @@ export function staffOrderActions(o) {
   const actions = [];
   if (status === 'PENDING' && (!bank || payment === 'PAID')) actions.push('confirm');
   if (status === 'PENDING' && bank && ['PENDING', 'WAITING', 'FAILED'].includes(payment)) actions.push('manualPayment');
-  if (payment === 'WAITING') actions.push('paid', 'failed');
+  // Đơn chuyển khoản chỉ thành Đã thanh toán qua SePay hoặc xác nhận thủ công (có đối soát sao kê)
+  if (payment === 'WAITING') actions.push('failed');
   // Use case 2.4.2: nút Hủy hiện với mọi đơn chờ xác nhận; đơn đang chờ xác nhận chuyển khoản
   // thì bấm vào sẽ báo "Đơn hàng đang chờ xác nhận thanh toán, không thể hủy" (luồng 2.1)
   if (status === 'PENDING') actions.push('cancel');

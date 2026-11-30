@@ -1,10 +1,11 @@
 import { useState } from 'react';
 import { Link, buildQuery, navigate } from '../../router.jsx';
 import AdminLayout from '../../layouts/AdminLayout.jsx';
-import { ConfirmModal, ErrorBox, PaymentBadge, ReasonModal, ReturnBadge, Spinner, useAsync } from '../../components/ui.jsx';
-import { ReturnSummary } from '../../components/OrderParts.jsx';
+import { ConfirmModal, ErrorBox, Modal, OrderStatusBadge, PaymentBadge, ReasonModal, ReturnBadge, Spinner, useAsync } from '../../components/ui.jsx';
+import { OrderItemList, OrderTimeline, OrderTotals, ReturnSummary } from '../../components/OrderParts.jsx';
+import { getOrder } from '../../services/orderAdminService.js';
 import { approveReturn, getReturn, listReturns, listStockChoices, markInTransit, receiveReturn, rejectReturn } from '../../services/returnAdminService.js';
-import { fmtDateTime, money, RETURN_REASON, RETURN_STATUS, RETURN_TYPE, toDate } from '../../utils/format.js';
+import { fmtDateTime, money, PAYMENT_METHOD, RETURN_REASON, RETURN_STATUS, RETURN_TYPE, toDate } from '../../utils/format.js';
 import { FilterActions, RangeField, RecordsTable, RecordLink, StatusSelect } from './RecordsTable.jsx';
 
 export function AdminReturnsPage({ query }) {
@@ -89,6 +90,26 @@ function ReceiveForm({ record, onReceived }) {
   </form>;
 }
 
+/** Xem nhanh đơn gốc của phiếu trả mà không rời trang phiếu */
+function OrderModal({ orderId, onClose }) {
+  const result = useAsync(() => getOrder(orderId), [orderId]);
+  const order = result.data;
+  return <Modal title={`Đơn hàng ${orderId}`} onClose={onClose} footer={<>
+    <button type="button" className="btn btn-outline" onClick={onClose}>Đóng</button>
+    <Link className="btn btn-primary" to={`/admin/orders/${orderId}`}>Mở trang đơn hàng</Link>
+  </>}>
+    {result.loading ? <Spinner /> : result.error ? <ErrorBox error={result.error} /> : order && <div className="stack">
+      <div className="row wrap"><OrderStatusBadge s={order.orderStatus} /><PaymentBadge s={order.paymentStatus} /></div>
+      <OrderTimeline order={order} />
+      <p className="mb-0">{order.receiverName} · {order.receiverPhone}</p>
+      <p className="mb-0">{[order.receiverAddressLine, order.receiverWard, order.receiverCity].filter(Boolean).join(', ')}</p>
+      <p className="mb-0">Đặt lúc {fmtDateTime(order.createdAt)} · {PAYMENT_METHOD[order.paymentMethod]}{order.trackingCode ? ` · Mã vận đơn ${order.trackingCode}` : ''}</p>
+      <OrderItemList items={order.details} />
+      <div><OrderTotals order={order} /></div>
+    </div>}
+  </Modal>;
+}
+
 const isVideo = (url) => /\/video\/|\.(mp4|mov)(\?|$)/i.test(url);
 
 // key theo mã đơn: chuyển sang phiếu khác thì modal / form của phiếu trước được làm mới
@@ -113,7 +134,10 @@ function ReturnDetail({ params }) {
           <h2 className="mb-0">{RETURN_TYPE[record.returnType]}</h2>
           <div className="row wrap"><ReturnBadge s={record.status} /><PaymentBadge s={record.paymentStatus} /></div>
         </div>
-        <div className="row wrap"><span>{record.receiverName} · Tổng đơn {money(record.totalAmount)}</span><RecordLink to={`/admin/orders/${params.orderId}`}>Xem đơn hàng</RecordLink></div>
+        <div className="row wrap">
+          <span>Đơn <button type="button" className="link bold" style={{ background: 'none', border: 0, padding: 0, fontSize: 'inherit' }} onClick={() => setAction('order')}>{params.orderId}</button> · {record.receiverName} · Tổng đơn {money(record.totalAmount)}</span>
+          <button type="button" className="btn btn-outline btn-sm" onClick={() => setAction('order')}>Xem chi tiết đơn hàng</button>
+        </div>
         <ReturnSummary record={record} />
         {record.returnType === 'FAILED_DELIVERY' && record.status === 'IN_TRANSIT' && <div className="alert alert-info">Hàng đang được trả về cửa hàng. Kiểm tra từng món khi nhận.</div>}
         {record.paymentStatus === 'REFUND_PENDING' && <div className="alert alert-warning">Đơn đang chờ hoàn {money(record.refundAmount)}. Xác nhận hoàn tiền ở trang đơn hàng.</div>}
@@ -144,6 +168,7 @@ function ReturnDetail({ params }) {
       </section>}
       {record.status === 'IN_TRANSIT' && <ReceiveForm record={record} onReceived={result.reload} />}
     </div>}
+    {action === 'order' && <OrderModal orderId={params.orderId} onClose={() => setAction(null)} />}
     {action === 'reject' && <ReasonModal title="Từ chối yêu cầu" label="Lý do từ chối" danger onClose={() => setAction(null)}
       onSubmit={(reason) => update(() => rejectReturn(params.orderId, reason))} />}
     {action === 'approve' && <ConfirmModal title="Duyệt yêu cầu" onClose={() => setAction(null)}

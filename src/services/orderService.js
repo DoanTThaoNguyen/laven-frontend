@@ -21,9 +21,9 @@ export function createOrder({ items, receiver, note, paymentMethod, ...codes }) 
   return http.post(ordersPath, { items, ...receiver, note: note || null, paymentMethod, ...promotionCodes(codes) });
 }
 
-/** Trả Page: { content, totalElements, totalPages } */
-export const getMyOrders = ({ status, page = 0, size = 10 } = {}) =>
-  http.get(ordersPath, { params: { orderStatus: status || undefined, page, size } });
+/** Trả Page: { content, totalElements, totalPages }. sort = 'oldest' → cũ nhất trước, mặc định mới nhất trước */
+export const getMyOrders = ({ status, sort, page = 0, size = 10 } = {}) =>
+  http.get(ordersPath, { params: { orderStatus: status || undefined, sortDirection: sort === 'oldest' ? 'ASC' : undefined, page, size } });
 
 export async function getMyOrder(id) {
   const order = await http.get(orderPath(id));

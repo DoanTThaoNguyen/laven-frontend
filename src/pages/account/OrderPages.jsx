@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link, buildQuery } from '../../router.jsx';
+import { Link, buildQuery, navigate } from '../../router.jsx';
 import { Empty, ErrorBox, OrderStatusBadge, PaymentBadge, ReasonModal, ReturnBadge, Spinner, useAsync } from '../../components/ui.jsx';
 import { CancellationInfo, OrderItemList, OrderTimeline, OrderTotals, PageLinks, PaymentWaitingNotice, ReturnSummary } from '../../components/OrderParts.jsx';
 import { cancelOrder, getMyOrder, getMyOrders } from '../../services/orderService.js';
@@ -10,11 +10,13 @@ import AccountShell from './AccountShell.jsx';
 const orderList = '/account/orders';
 const orderFilters = [['', 'Tất cả'], ...Object.entries(ORDER_STATUS).map(([value, { label }]) => [value, label])];
 
+const sortFromQuery = (query) => (query?.sort === 'oldest' ? 'oldest' : undefined);
+
 function statusFromQuery(query) {
   return Object.hasOwn(ORDER_STATUS, query?.status) ? query.status : '';
 }
 
-function OrderCard({ order, status, page }) {
+function OrderCard({ order, status, sort, page }) {
   return (
     <article className="card order-card">
       <header className="order-card-header">
@@ -25,7 +27,7 @@ function OrderCard({ order, status, page }) {
         <span className="muted small">{PAYMENT_METHOD[order.paymentMethod]} · Giao đến {order.receiverCity}</span>
         <div className="order-card-actions">
           <div><span className="muted small">Tổng tiền </span><strong>{money(order.totalAmount)}</strong></div>
-          <Link className="btn btn-outline" to={`${orderList}/${order.orderId}` + buildQuery({ status, page: page || undefined })}>Xem đơn hàng</Link>
+          <Link className="btn btn-outline" to={`${orderList}/${order.orderId}` + buildQuery({ status, sort, page: page || undefined })}>Xem đơn hàng</Link>
         </div>
       </footer>
     </article>
@@ -34,22 +36,32 @@ function OrderCard({ order, status, page }) {
 
 export function OrdersPage({ query }) {
   const status = statusFromQuery(query);
+  const sort = sortFromQuery(query);
   const page = Math.max(0, Number(query?.page) || 0);
-  const orders = useAsync(() => getMyOrders({ status, page }), [status, page]);
+  const orders = useAsync(() => getMyOrders({ status, sort, page }), [status, sort, page]);
   return (
     <AccountShell>
       <h1 className="page-title mb-16">Đơn hàng của tôi</h1>
       <nav className="order-status-nav" aria-label="Lọc theo trạng thái đơn hàng">
         {orderFilters.map(([value, label]) => (
-          <Link key={value} to={orderList + buildQuery({ status: value })}
+          <Link key={value} to={orderList + buildQuery({ status: value, sort })}
             aria-current={value === status ? 'page' : undefined}>{label}</Link>
         ))}
       </nav>
       {orders.loading ? <Spinner /> : orders.error ? <ErrorBox error={orders.error} /> : (
         <>
-          <p className="muted small order-result-count" role="status">{orders.data.totalElements} đơn hàng</p>
+          <div className="row-between wrap order-result-count">
+            <p className="muted small mb-0" role="status">{orders.data.totalElements} đơn hàng</p>
+            <label className="row small">Sắp xếp
+              <select className="select" style={{ width: 'auto' }} value={sort || ''}
+                onChange={(event) => navigate(orderList + buildQuery({ status, sort: event.target.value || undefined }))}>
+                <option value="">Mới nhất trước</option>
+                <option value="oldest">Cũ nhất trước</option>
+              </select>
+            </label>
+          </div>
           {orders.data.content.length ? <div className="stack">
-            {orders.data.content.map((order) => <OrderCard key={order.orderId} order={order} status={status} page={page} />)}
+            {orders.data.content.map((order) => <OrderCard key={order.orderId} order={order} status={status} sort={sort} page={page} />)}
           </div> : <div className="card">
             {status ? <Empty icon="bag" title="Không có đơn ở trạng thái này">
               <Link className="btn btn-outline" to={orderList}>Xem tất cả đơn hàng</Link>
@@ -57,7 +69,7 @@ export function OrdersPage({ query }) {
               <Link className="btn btn-primary" to="/products">Khám phá sản phẩm</Link>
             </Empty>}
           </div>}
-          <PageLinks data={orders.data} link={(next) => orderList + buildQuery({ status, page: next || undefined })} />
+          <PageLinks data={orders.data} link={(next) => orderList + buildQuery({ status, sort, page: next || undefined })} />
         </>
       )}
     </AccountShell>
@@ -70,7 +82,7 @@ export function OrderDetailPage({ params, query }) {
   const order = result.data;
   return (
     <AccountShell>
-      <Link className="store-link" to={orderList + buildQuery({ status: statusFromQuery(query), page: query?.page })}>‹ Đơn hàng của tôi</Link>
+      <Link className="store-link" to={orderList + buildQuery({ status: statusFromQuery(query), sort: sortFromQuery(query), page: query?.page })}>‹ Đơn hàng của tôi</Link>
       <h1 className="page-title mb-16">Đơn {params.id}</h1>
       {result.loading ? <Spinner /> : result.error ? <ErrorBox error={result.error} /> : order && (
         <div className="stack">

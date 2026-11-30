@@ -8,12 +8,14 @@ const path = (id) => `${base}/${encodeURIComponent(id)}`;
 const clean = (params) => Object.fromEntries(Object.entries(params).filter(([, value]) => value !== '' && value != null));
 
 /** Trả Page<StaffOrderSummaryResponse>. status → orderStatus của backend.
- *  from / to: ngày đặt (YYYY-MM-DD). products: 'PRO1,PRO2' (đơn có ít nhất một trong các sản phẩm) */
-export const listOrders = ({ status, paymentStatus, paymentMethod, orderId, customerName, from, to, minTotal, maxTotal, products, page = 0, size = 12 } = {}) =>
+ *  from / to: ngày đặt (YYYY-MM-DD). products: 'PRO1,PRO2' (đơn có ít nhất một trong các sản phẩm)
+ *  sort = 'oldest' → ngày đặt cũ nhất trước, mặc định mới nhất trước */
+export const listOrders = ({ status, paymentStatus, paymentMethod, orderId, customerName, from, to, minTotal, maxTotal, products, sort, page = 0, size = 12 } = {}) =>
   http.get(base, {
     params: clean({
       orderStatus: status, paymentStatus, paymentMethod, orderId, customerName, ...dayRange(from, to),
-      minTotalAmount: minTotal, maxTotalAmount: maxTotal, productIds: products, page, size,
+      minTotalAmount: minTotal, maxTotalAmount: maxTotal, productIds: products,
+      sortDirection: sort === 'oldest' ? 'ASC' : undefined, page, size,
     }),
   });
 

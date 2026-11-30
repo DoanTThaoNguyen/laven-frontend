@@ -30,7 +30,6 @@ export function toPromotionRequest(f) {
 }
 
 export const listPromotions = () => http.get('/api/staff/promotions');
-export const getPromotion = (id) => http.get(`/api/staff/promotions/${id}`);
 export const savePromotion = ({ promotionId, ...form }) => {
   const body = toPromotionRequest(form);
   return promotionId ? http.put(`/api/staff/promotions/${promotionId}`, body) : http.post('/api/staff/promotions', body);

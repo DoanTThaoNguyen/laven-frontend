@@ -453,13 +453,14 @@ export function ShipCostsPage() {
           </div>
         ) : !list.length ? <Empty title="Không tìm thấy tỉnh/thành" /> : (
           <table className="table ship-cost-table">
-            <thead><tr><th scope="col">Tỉnh/Thành phố</th><th scope="col">Phí vận chuyển (đồng)</th></tr></thead>
+            <thead><tr><th scope="col" className="ship-cost-index">STT</th><th scope="col">Tỉnh/Thành phố</th><th scope="col">Phí vận chuyển (đồng)</th></tr></thead>
             <tbody>
-              {list.map(({ shipCostId, city, draft, invalid, changed }) => {
+              {list.map(({ shipCostId, city, draft, invalid, changed }, index) => {
                 const message = invalid ? 'Nhập số nguyên từ 0 đến 2.147.483.647.' : saveErrors[shipCostId];
                 const messageId = `ship-cost-error-${shipCostId}`;
                 return (
                   <tr key={shipCostId} className={changed ? 'ship-cost-edited' : undefined}>
+                    <td className="ship-cost-index">{index + 1}</td>
                     <td className="bold">{city}</td>
                     <td>
                       <input className="input input-sm" type="number" min={0} max={MAX_SHIP_COST} step={1} aria-label={`Phí vận chuyển ${city}`}

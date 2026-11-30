@@ -29,6 +29,7 @@ export default function ProductDetailPage({ params, query }) {
   const [colorId, setColorId] = useState(null);
   const [qty, setQty] = useState(1);
   const [busy, setBusy] = useState(false);
+  const [previewImage, setPreviewImage] = useState(null);
   const variantControls = useRef(null);
 
   useEffect(() => {
@@ -49,6 +50,8 @@ export default function ProductDetailPage({ params, query }) {
     }
   }, [p, query?.buy]);
 
+  useEffect(() => { setPreviewImage(null); }, [p, variantId, colorId]);
+
   if (loading) return <Spinner />;
   if (error) return <div className="container page"><ErrorBox error={error} /></div>;
 
@@ -67,7 +70,12 @@ export default function ProductDetailPage({ params, query }) {
     || (variantId && colorId && productImages.find((image) => image?.variantId === variantId && image?.colorId === colorId))
     || (colorId && productImages.find((image) => !image?.variantId && image?.colorId === colorId))
     || productImages.find((image) => !image?.variantId && !image?.colorId);
-  const gallery = { ...p, images: selectedImage ? [selectedImage] : [],
+  const galleryImages = [...new Set(productImages
+    .filter((image) => !image?.variantId && !image?.colorId)
+    .map((image) => typeof image === 'string' ? image : image?.imageUrl || image?.url).filter(Boolean))];
+  const mainImage = previewImage || selectedImage;
+  const mainImageUrl = typeof mainImage === 'string' ? mainImage : mainImage?.imageUrl || mainImage?.url;
+  const gallery = { ...p, images: mainImage ? [mainImage] : [],
     imageUrl: productImages.length ? undefined : p.imageUrl };
 
   async function addToCart(goCart) {
@@ -101,6 +109,13 @@ export default function ProductDetailPage({ params, query }) {
       <div className="pd-layout">
         <div className="retail-gallery">
           <div className="pd-gallery-main"><ProductImage product={gallery} color={colorId} priority /></div>
+          {galleryImages.length > 0 && <div className="retail-gallery-thumbnails" role="group" aria-label="Ảnh sản phẩm">
+            {galleryImages.map((url, index) => <button type="button" key={url} className="retail-gallery-thumbnail"
+              aria-label={`Xem ảnh sản phẩm ${index + 1}`} aria-pressed={url === mainImageUrl}
+              onClick={() => setPreviewImage(url)}>
+              <ProductImage product={{ ...p, images: [url] }} />
+            </button>)}
+          </div>}
         </div>
 
         <section className="retail-buy-panel" aria-label="Thông tin mua hàng">

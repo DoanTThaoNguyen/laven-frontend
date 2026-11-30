@@ -38,6 +38,7 @@ export default function ChatConsolePage() {
   const [pagination, setPagination] = useState(null);
   const [conversationError, setConversationError] = useState(null);
   const [active, setActive] = useState(null);
+  const [customerSearch, setCustomerSearch] = useState('');
   const [loadedClient, setLoadedClient] = useState(null);
   const [displayedProgress, setDisplayedProgress] = useState(0);
   const progressRef = useRef(0);
@@ -57,6 +58,9 @@ export default function ChatConsolePage() {
     .map((entry) => [entry.customerId, entry])).values()]
     .sort((a, b) => parseGuiLuc(b.last.guiLuc) - parseGuiLuc(a.last.guiLuc)) : null;
   const next = current?.pages[cursors.at(-1)]?.next;
+  const search = customerSearch.trim().toLocaleLowerCase('vi');
+  const filteredConvs = convs?.filter(({ customer, customerId }) =>
+    [customer?.fullName, customerId].some((value) => String(value ?? '').toLocaleLowerCase('vi').includes(search)));
   const loadingMore = cursors.length > 1 && !current?.pages[cursors.at(-1)];
   const loadMore = () => {
     if (!next) return;
@@ -64,6 +68,11 @@ export default function ChatConsolePage() {
       ? { ...state, cursors: [...state.cursors, next] } : state);
   };
   const selectedId = convs?.some((entry) => entry.customerId === active) ? active : convs?.[0]?.customerId;
+  useEffect(() => {
+    if (!search || !next || loadingMore || conversationError) return;
+    setPagination((state) => state?.client === client && !state.cursors.includes(next)
+      ? { ...state, cursors: [...state.cursors, next] } : state);
+  }, [search, next, loadingMore, conversationError, client]);
   useEffect(() => {
     if (selectedId) setActive(selectedId);
   }, [selectedId]);
@@ -160,9 +169,14 @@ export default function ChatConsolePage() {
       ) : <div className="card chat-console">
         <section className="chat-conversations" aria-label="Hội thoại">
           <div className="card-header"><b>Hội thoại</b><span className="muted small">{convs?.length ?? '—'}</span></div>
+          <div className="chat-customer-search">
+            <input id="chat-customer-search" className="input" type="search" aria-label="Tìm khách hàng" placeholder="Tên hoặc mã khách hàng"
+              value={customerSearch} onChange={(event) => setCustomerSearch(event.target.value)} />
+          </div>
           <div className="chat-list">
             {convs?.length === 0 && <div className="empty small">Chưa có khách nào nhắn tin.</div>}
-            {convs?.map((c) => (
+            {convs?.length > 0 && filteredConvs?.length === 0 && <div className="empty small" role="status">{next || loadingMore ? 'Đang tìm khách hàng…' : 'Không tìm thấy khách hàng.'}</div>}
+            {filteredConvs?.map((c) => (
               <button type="button" key={c.customerId} className={`chat-list-item ${c.customerId === selectedId ? 'active' : ''}`} aria-pressed={c.customerId === selectedId} onClick={() => setActive(c.customerId)}>
                 <span className="avatar accent">{initials(c.customer?.fullName || '?')}</span>
                 <div className="flex-1" style={{ minWidth: 0 }}>

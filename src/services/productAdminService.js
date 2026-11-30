@@ -53,12 +53,6 @@ export const saveProduct = ({ productId, categoryId, ...body }) => {
   const req = productId ? http.put(`/api/staff/products/${productId}`, product) : http.post('/api/staff/products', product);
   return withInvalidation(req, ['staff', 'products'], ['public', 'products'], ['public', 'filter-options'], ...(productId ? [['public', 'product', productId]] : []));
 };
-export const setProductStatus = (id, status, reason) => withInvalidation(
-  USE_MOCK || status
-    ? http.put(`/api/staff/products/${id}/status`, { status, reason })
-    : http.delete(`/api/staff/products/${id}`, { params: { reason } }),
-  ['staff', 'products'], ['public', 'products'], ['public', 'filter-options'], ['public', 'product', id],
-);
 export const saveVariant = (productId, { variantId, size, ...specs }) => {
   const body = { size: size.trim(), originalPrice: Number(specs.originalPrice), ...Object.fromEntries(['weight', 'capacity', 'length', 'width', 'height']
     .map((key) => [key, specs[key] === '' || specs[key] == null ? null : Number(specs[key])])) };
@@ -94,7 +88,6 @@ export const renameColor = (colorId, name) => withInvalidation(
 );
 
 const draftPath = (id) => `/api/staff/products/${encodeURIComponent(id)}`;
-export const createProductDraft = (body) => withInvalidation(http.post('/api/staff/products/drafts', body), ['staff', 'products']);
 export const publishProductDraft = (id) => withInvalidation(
   http.post(draftPath(id) + '/publish'),
   ['staff', 'products'], ['public', 'products'], ['public', 'filter-options'], ['public', 'product', id],

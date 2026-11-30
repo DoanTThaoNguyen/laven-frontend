@@ -6,7 +6,6 @@ const orNull = (v) => (v === '' || v == null ? null : v);
 
 // ---------- Nhân viên (6 API) ----------
 export const listStaffs = () => http.get('/api/admin/staffs');
-export const getStaff = (id) => http.get(`/api/admin/staffs/${id}`);
 /** Tạo: CreateStaffRequest (có email, password). Sửa: UpdateStaffRequest (không đổi email, mật khẩu). */
 export const saveStaff = ({ userId, ...f }) => {
   const common = {

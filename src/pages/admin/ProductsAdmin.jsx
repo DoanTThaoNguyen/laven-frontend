@@ -1,11 +1,12 @@
 // [TV1] UC18 – Quản lý sản phẩm và hình ảnh (thêm, sửa, ngừng bán – không xóa).
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { Link, navigate, buildQuery } from '../../router.jsx';
+import { Link, navigate, buildQuery, useLocation } from '../../router.jsx';
 import AdminLayout from '../../layouts/AdminLayout.jsx';
 import { Icon } from '../../components/Icon.jsx';
 import { useAsync, Spinner, Empty, Field, ProductImage, Badge, ErrorBox } from '../../components/ui.jsx';
 import { listProductsAdminPage, getProductAdmin, saveProduct, listCategoriesAdmin,
   getStaffProductImages, patchStaffProduct } from '../../services/productAdminService.js';
+import { adminReturnTo, adminReturnLabel } from '../../utils/adminNavigation.js';
 import ProductImportDialog from './ProductImportDialog.jsx';
 import ProductSaleStatus from './ProductSaleStatus.jsx';
 import ProductPhotoFields, { persistProductPhotos, photosHaveChanges } from './ProductPhotoFields.jsx';
@@ -72,9 +73,15 @@ export function AdminProductsPage({ query }) {
   const { keyword = '', product: selectedId = '' } = query;
   const cats = useAsync(() => listCategoriesAdmin(), []);
   const defaultFilters = !('category' in query) && !('status' in query) && !keyword && !selectedId;
-  const categories = [...(cats.data ?? [])].sort((a, b) =>
+  const categories = (cats.data ?? []).filter((category) => category.status).sort((a, b) =>
     Number(b.categoryName.trim().toLowerCase() === 'balo') - Number(a.categoryName.trim().toLowerCase() === 'balo'));
-  const category = query.category ?? (defaultFilters ? categories[0]?.categoryId ?? '' : '');
+  const requestedCategory = query.category ?? (defaultFilters ? categories[0]?.categoryId ?? '' : '');
+  const category = cats.data && !categories.some((item) => item.categoryId === requestedCategory) ? '' : requestedCategory;
+  useEffect(() => {
+    if (cats.data && query.category && query.category !== category) {
+      navigate('/admin/products?' + new URLSearchParams({ ...query, category: '' }), { preserveScroll: true });
+    }
+  }, [cats.data, query.category, category]);
   const status = query.status ?? (defaultFilters ? 'on' : '');
   const [kw, setKw] = useState(keyword);
   const [term, setTerm] = useState(keyword.trim());
@@ -93,7 +100,7 @@ export function AdminProductsPage({ query }) {
 
   const set = (p) => navigate('/admin/products?' + new URLSearchParams({ category, status, keyword: kw.trim(), product: selectedId, ...p }),
     { preserveScroll: true });
-  const { products, total, loading, error, nextPage, moreError, loadMore, refresh } = usePagedProducts(term, category, status, !defaultFilters || !cats.loading);
+  const { products, total, loading, error, nextPage, moreError, loadMore, refresh } = usePagedProducts(term, category, status, !cats.loading && !cats.error);
   useLayoutEffect(() => {
     const list = listRef.current;
     const selected = selectedRef.current;
@@ -102,10 +109,13 @@ export function AdminProductsPage({ query }) {
     initialSelection.current = '';
   }, [products, selectedId]);
 
+  const currentUrl = '/admin/products' + buildQuery({ category, status, keyword: kw.trim(), product: selectedId });
   return (
-    <AdminLayout title="Sản phẩm" compactHeading fitViewport actions={<div className="row wrap">
+    <AdminLayout title="Sản phẩm" compactHeading fitViewport
+      backTo={query.returnTo ? adminReturnTo(query.returnTo, "/admin/products") : undefined}
+      breadcrumbs={query.returnTo ? [{ label: adminReturnLabel(adminReturnTo(query.returnTo, "/admin/products")), to: adminReturnTo(query.returnTo, "/admin/products") }, { label: "Sản phẩm" }] : undefined} actions={<div className="row wrap">
       <button type="button" className="btn btn-outline btn-sm" onClick={() => setImportOpen(true)}>Nhập nhanh sản phẩm</button>
-      <Link to="/admin/products/new" className="btn btn-primary btn-sm"><Icon name="plus" size={16} /> Thêm sản phẩm</Link>
+      <Link to={'/admin/products/new' + buildQuery({ returnTo: currentUrl })} className="btn btn-primary btn-sm"><Icon name="plus" size={16} /> Thêm sản phẩm</Link>
     </div>}>
       {importOpen && <ProductImportDialog categories={cats.data ?? []} onImported={refresh} onClose={() => setImportOpen(false)} />}
       <div className="product-admin-split">
@@ -124,7 +134,8 @@ export function AdminProductsPage({ query }) {
             </select>
           </div>
           <div className="product-admin-list chat-list" ref={listRef} tabIndex={0} aria-label="Danh sách kết quả">
-            {error ? <><ErrorBox error={error} /><button type="button" className="btn btn-outline btn-sm" onClick={refresh}>Tải lại</button></>
+            {cats.error ? <><ErrorBox error={cats.error} /><button type="button" className="btn btn-outline btn-sm" onClick={cats.reload}>Tải lại loại</button></>
+              : error ? <><ErrorBox error={error} /><button type="button" className="btn btn-outline btn-sm" onClick={refresh}>Tải lại</button></>
               : loading && !products.length ? <Spinner />
               : !products.length ? <Empty title={term ? 'Không tìm thấy sản phẩm phù hợp' : 'Không có sản phẩm'} />
               : products.map((p) => (
@@ -138,9 +149,10 @@ export function AdminProductsPage({ query }) {
                   <span className="stack-sm flex-1" style={{ gap: 3 }}>
                     <strong className="small">{p.brand} {p.productName}</strong>
                     <span className="row wrap product-admin-meta"><span className="xs muted">{p.categoryName}</span>
-                      {p.comingSoon ? <Badge tone="info">Sắp ra mắt</Badge>
+                      {p.status && p.categoryStatus === false ? <Badge tone="neutral">Ngừng bán theo loại</Badge>
+                        : p.comingSoon ? <Badge tone="info">Sắp ra mắt</Badge>
                         : status === 'low-stock' ? <Badge tone="warning">Cảnh báo tồn kho</Badge>
-                          : p.status ? <Badge tone="success">Đang bán</Badge> : <Badge tone="neutral">{p.expectedImageCount != null ? 'Bản nháp' : 'Ngừng bán'}</Badge>}
+                          : p.status ? <Badge tone="success">Đang bán</Badge> : <Badge tone="neutral">Ngừng bán</Badge>}
                     </span>
                   </span>
                 </button>
@@ -159,7 +171,7 @@ export function AdminProductsPage({ query }) {
           </div>}
         </section>
         <div className="product-admin-detail" key={selectedId} tabIndex={selectedId ? 0 : undefined} aria-label="Chi tiết và tồn kho">
-          {selectedId ? <InventoryPanel productId={selectedId} onProductChanged={refresh} />
+          {selectedId ? <InventoryPanel returnTo={currentUrl} productId={selectedId} onProductChanged={refresh} />
             : <div className="card"><Empty icon="layers" title="Chọn một sản phẩm">Xem biến thể và cập nhật tồn kho theo kích thước–màu.</Empty></div>}
         </div>
       </div>
@@ -180,6 +192,9 @@ function normalizeProduct(fields) {
 }
 
 export function AdminProductFormPage({ params }) {
+  const { query } = useLocation();
+  const backTo = adminReturnTo(query.returnTo, '/admin/products');
+  const backLabel = adminReturnLabel(backTo);
   const isNew = !params.id;
   const toast = useToast();
   const cats = useAsync(() => listCategoriesAdmin(), []);
@@ -224,8 +239,8 @@ export function AdminProductFormPage({ params }) {
     })));
   }, [existingPhotos.data]);
 
-  if (prod.error) return <AdminLayout title="Sản phẩm"><ErrorBox error={prod.error} /></AdminLayout>;
-  if (prod.loading || (!isNew && (!p || p.productId !== params.id))) return <AdminLayout title="Sản phẩm"><Spinner /></AdminLayout>;
+  if (prod.error) return <AdminLayout title="Sản phẩm" backTo={backTo} backLabel={"Quay lại " + backLabel}><ErrorBox error={prod.error} /></AdminLayout>;
+  if (prod.loading || (!isNew && (!p || p.productId !== params.id))) return <AdminLayout title="Sản phẩm" backTo={backTo} backLabel={"Quay lại " + backLabel}><Spinner /></AdminLayout>;
 
   const set = (key) => (event) => {
     const { value } = event.target;
@@ -238,6 +253,7 @@ export function AdminProductFormPage({ params }) {
     product: savedProductId,
     category: savedFields?.categoryId ?? p?.categoryId,
     status: savedFields?.status === false ? 'off' : isNew || p?.comingSoon ? 'coming-soon' : 'on',
+    returnTo: backTo,
   }) : null;
   const fields = normalizeProduct(f);
   const changes = Object.fromEntries(Object.entries(fields).filter(([key, value]) => value !== savedFields?.[key]));
@@ -271,7 +287,7 @@ export function AdminProductFormPage({ params }) {
       }
       toast.success('Đã lưu sản phẩm');
       if (isNew) navigate('/admin/products' + buildQuery({
-        product: productId, category: fields.categoryId, status: fields.status ? 'coming-soon' : 'off',
+        product: productId, category: fields.categoryId, status: fields.status ? 'coming-soon' : 'off', returnTo: backTo,
       }));
     } catch (error) {
       setError(error);
@@ -282,7 +298,8 @@ export function AdminProductFormPage({ params }) {
   return (
     <AdminLayout title={isNew ? 'Thêm sản phẩm' : [savedFields?.brand ?? p.brand, savedFields?.productName ?? p.productName].join(' ')}
       headingDetail={inventoryUrl && <Link to={inventoryUrl} className="btn btn-outline btn-sm"><Icon name="layers" size={16} /> Quản lý biến thể &amp; tồn kho</Link>}
-      actions={<Link to="/admin/products" className="btn btn-outline btn-sm"><Icon name="chevronLeft" size={16} /> Danh sách</Link>}>
+      backTo={backTo} backLabel={"Quay lại " + backLabel}
+      breadcrumbs={[{ label: backLabel, to: backTo }, { label: isNew ? "Thêm sản phẩm" : "Sửa sản phẩm" }]}>
       <form onSubmit={submit} className="grid-2 product-form-grid">
         <div className="stack" style={{ gap: 16 }}>
           <fieldset className="stack draft-fieldset" disabled={!!busy}>

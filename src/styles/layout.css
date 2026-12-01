@@ -260,3 +260,7 @@
 .stat-note { font-size: 12px; color: var(--text-muted); padding: 10px 20px; border-top: 1px solid var(--border); background: var(--surface-2); }
 @media (max-width: 1080px) { .split-2 { grid-template-columns: 1fr; } }
 .text-danger { color: var(--danger); }
+.admin-context-nav { display: flex; align-items: center; flex-wrap: wrap; flex-shrink: 0; gap: 12px; margin-bottom: 12px; }
+.admin-breadcrumbs { display: flex; flex-wrap: wrap; gap: 8px; list-style: none; padding: 0; margin: 0; font-size: .875rem; }
+.admin-breadcrumbs li { display: flex; align-items: center; gap: 8px; min-width: 0; overflow-wrap: anywhere; }
+.admin-breadcrumbs [aria-current="page"] { color: var(--muted); }

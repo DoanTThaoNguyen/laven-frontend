@@ -1,7 +1,7 @@
 // [TV1] UC17 – Quản lý loại sản phẩm; UC20 – Quản lý phí vận chuyển (34 tỉnh/thành).
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import AdminLayout from '../../layouts/AdminLayout.jsx';
-import { Link } from '../../router.jsx';
+import { Link, navigate, buildQuery, useLocation } from '../../router.jsx';
 import { Icon } from '../../components/Icon.jsx';
 import { useAsync, Spinner, Field, Badge, Empty, ErrorBox, Modal } from '../../components/ui.jsx';
 import { listCategoriesAdmin, listCategoryProductPage, updateCategoryProductStatuses, saveCategory,
@@ -12,7 +12,6 @@ import { money } from '../../utils/format.js';
 const PRODUCT_STATES = [
   { key: 'selling', title: 'Đang bán', tone: 'success' },
   { key: 'stopped', title: 'Ngừng bán', tone: 'neutral' },
-  { key: 'draft', title: 'Bản nháp', tone: 'warning' },
   { key: 'all', title: 'Tất cả trạng thái', tone: 'neutral' },
 ];
 
@@ -112,8 +111,9 @@ function BulkStatusModal({ count, target, updating, error, onClose, onSubmit }) 
 function CategoryProducts({ category, onEdit, saving }) {
   const { categoryId } = category;
   const toast = useToast();
-  const [brand, setBrand] = useState('');
-  const [status, setStatus] = useState('selling');
+  const { query } = useLocation();
+  const brand = query.brand || '';
+  const status = PRODUCT_STATES.some((state) => state.key === query.status) ? query.status : category.status ? 'selling' : 'all';
   const products = useAsync(() => listCategoryProductPage(categoryId, { brand, status, page: 0 }), [categoryId, brand, status]);
   const [tail, setTail] = useState(EMPTY_TAIL);
   const [selected, setSelected] = useState(() => new Set());
@@ -129,8 +129,7 @@ function CategoryProducts({ category, onEdit, saving }) {
   const data = products.data;
   const visible = [...(data?.products ?? []), ...tail.products];
   const nextPage = tail.nextPage === undefined ? data?.nextPage : tail.nextPage;
-  const matchingCount = status === 'all' ? (data?.counts.all ?? 0) - (data?.counts.draft ?? 0)
-    : status === 'draft' ? 0 : data?.counts[status] ?? 0;
+  const matchingCount = data?.counts[status] ?? 0;
   const selectedCount = allMatching ? Math.max(0, matchingCount - excluded.size) : selected.size;
   const isSelected = (productId) => allMatching ? !excluded.has(productId) : selected.has(productId);
   const allSelected = matchingCount > 0 && selectedCount === matchingCount;
@@ -150,9 +149,10 @@ function CategoryProducts({ category, onEdit, saving }) {
     if (table.current) table.current.scrollTop = 0;
   }
 
-  function switchFilter(setFilter, value) {
-    resetList();
-    setFilter(value);
+  useEffect(() => { resetList(); }, [brand, status]);
+
+  function switchFilter(filter, value) {
+    navigate('/admin/categories' + buildQuery({ category: categoryId, brand, status, [filter]: value }), { preserveScroll: true });
   }
 
   function toggleProduct(productId) {
@@ -229,13 +229,13 @@ function CategoryProducts({ category, onEdit, saving }) {
       </div>
       {data && <div className="category-filter-line">
         <select className="select" value={brand} aria-label="Thương hiệu"
-          onChange={(event) => switchFilter(setBrand, event.target.value)}>
+          onChange={(event) => switchFilter('brand', event.target.value)}>
           <option value="">Tất cả thương hiệu</option>
           {data.brands.map(({ key, label }) => <option key={key} value={key}>{label}</option>)}
         </select>
         <select className="select" value={status} aria-label="Lọc trạng thái sản phẩm"
-          onChange={(event) => switchFilter(setStatus, event.target.value)}>
-          {PRODUCT_STATES.filter(({ key }) => key !== 'draft').map(({ key, title }) => (
+          onChange={(event) => switchFilter('status', event.target.value)}>
+          {PRODUCT_STATES.map(({ key, title }) => (
             <option key={key} value={key}>{title} ({data.counts[key]})</option>
           ))}
         </select>
@@ -280,17 +280,16 @@ function CategoryProducts({ category, onEdit, saving }) {
               <th scope="col">Sản phẩm</th><th scope="col">Thương hiệu</th><th scope="col">Trạng thái</th>
             </tr></thead>
             <tbody>{visible.map((product) => {
-              const isDraft = product.expectedImageCount != null;
-              const stateKey = isDraft ? 'draft' : product.status && category.status ? 'selling' : 'stopped';
+              const stateKey = product.status && category.status ? 'selling' : 'stopped';
               const state = PRODUCT_STATES.find(({ key }) => key === stateKey);
               const stoppedByCategory = product.status && !category.status && state.key === 'stopped';
               return <tr key={product.productId} className="category-product-row">
                 <td className="category-select-cell">
                   <input type="checkbox" aria-label={'Chọn ' + product.productName}
-                    checked={!isDraft && isSelected(product.productId)}
-                    disabled={isDraft} onChange={() => toggleProduct(product.productId)} />
+                    checked={isSelected(product.productId)}
+                    onChange={() => toggleProduct(product.productId)} />
                 </td>
-                <td><Link to={'/admin/products/' + encodeURIComponent(product.productId)} className="bold category-product-link">
+                <td><Link to={'/admin/products/' + encodeURIComponent(product.productId) + buildQuery({ returnTo: '/admin/categories' + buildQuery({ category: categoryId, brand, status }) })} className="bold category-product-link">
                   {product.productName}
                 </Link><div className="small muted">{product.productId}</div></td>
                 <td>{product.brand || '—'}</td>
@@ -315,9 +314,11 @@ function CategoryProducts({ category, onEdit, saving }) {
 }
 
 export function CategoriesPage() {
+  const { query } = useLocation();
   const categories = useAsync(() => listCategoriesAdmin(), []);
   const toast = useToast();
-  const [selectedId, setSelectedId] = useState(null);
+  const selectedId = query.category;
+  const setSelectedId = (category) => navigate('/admin/categories' + buildQuery({ category }), { preserveScroll: true });
   const [editor, setEditor] = useState(null);
   const [saving, setSaving] = useState(false);
   const list = categories.data ?? [];

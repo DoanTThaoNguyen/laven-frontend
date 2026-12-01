@@ -233,8 +233,8 @@ export async function listProductsAdmin(f = {}) {
   const kw = (f.keyword || '').toLowerCase();
   if (kw) list = list.filter((p) => p.displayName.toLowerCase().includes(kw) || p.productId.toLowerCase().includes(kw));
   if (f.category) list = list.filter((p) => p.categoryId === f.category);
-  if (f.status === 'on') list = list.filter((p) => p.status);
-  if (f.status === 'off') list = list.filter((p) => !p.status);
+  if (f.status === 'on') list = list.filter((p) => p.status && p.categoryStatus);
+  if (f.status === 'off') list = list.filter((p) => !p.status || !p.categoryStatus);
   if (f.status === 'low-stock') list = list.filter((p) => p.status && p.category?.status
     && p.variants.some((variant) => variant.colors.some((color) => color.stock <= 5)));
   return list.sort((a, b) => b.productId.localeCompare(a.productId));
@@ -248,13 +248,12 @@ export async function listProductAdminPage({ keyword, categoryId, status, lowSto
   const term = keyword?.trim().toLowerCase();
   const filterComingSoon = comingSoon == null ? undefined : comingSoon === true || comingSoon === 'true';
   const products = (await listProductsAdmin({ category: categoryId, status: state }))
-    .map((product) => ({ ...product, comingSoon: product.status && product.colors.length === 0 }))
+    .map((product) => ({ ...product, comingSoon: product.status && product.categoryStatus && product.colors.length === 0 }))
     .filter((product) => {
       const matchesKeyword = !term || `${product.brand} ${product.productName}`.toLowerCase().includes(term)
         || product.productId.toLowerCase().includes(term);
       return matchesKeyword && (!productIdPrefix || product.productId.startsWith(productIdPrefix))
-        && (filterComingSoon === undefined || product.comingSoon === filterComingSoon)
-        && (state !== 'off' || product.expectedImageCount == null);
+        && (filterComingSoon === undefined || product.comingSoon === filterComingSoon);
     })
     .sort((a, b) => b.productId.localeCompare(a.productId));
   const start = index * 10;
@@ -318,27 +317,6 @@ export async function setProductStatus(id, status, reason) {
   Object.assign(p, { status, stopSellingReason: status ? null : reason.trim() });
   save();
 }
-export async function createProductDraft({ requestId, product, variants, imageCount, newColors = [] }) {
-  staff();
-  const existing = db.products.find((p) => p.draftRequestId === requestId);
-  if (existing) return productView(existing);
-  const sizes = variants.map(({ variant }) => variant.size.trim().toLowerCase());
-  if (new Set(sizes).size !== sizes.length) fail(400, 'Kích thước không được trùng nhau');
-  const saved = await saveProduct({ ...product, categoryId: product.category.categoryId });
-  const draft = byId.product(saved.productId);
-  Object.assign(draft, { status: false, draftRequestId: requestId, expectedImageCount: imageCount });
-  for (const color of newColors) {
-    if (!byId.color(color.colorId)) db.colors.push(color);
-  }
-  for (const { variant, stocks } of variants) {
-    const variantId = genId('VAR');
-    db.variants.push({ ...variant, variantId, productId: draft.productId });
-    for (const [colorId, stock] of Object.entries(stocks)) db.colorStocks.push({ variantId, colorId, stock });
-  }
-  save();
-  return productView(draft);
-}
-
 export async function getProductStocks(id) {
   const product = await getProductAdmin(id);
   return product.variants.flatMap(({ variantId, colors }) => colors.map((color) => ({ id: { variantId }, color })));
@@ -365,17 +343,6 @@ export async function saveProductImage(id, image) {
     db.productImages.pop();
     fail(400, 'Bộ nhớ trình duyệt đã đầy. Hãy dùng ảnh nhỏ hơn hoặc chạy với backend.');
   }
-}
-
-export async function publishProductDraft(id) {
-  const product = await getProductAdmin(id);
-  if (product.status) return product;
-  if (product.images.filter((image) => image.displayOrder != null).length !== product.expectedImageCount) fail(409, 'Chưa lưu đủ ảnh sản phẩm');
-  if (!product.variants.length || product.variants.some((variant) => !variant.colors.length)) fail(409, 'Mỗi kích thước cần ít nhất một màu và tồn kho');
-  const draft = byId.product(id);
-  Object.assign(draft, { status: true, expectedImageCount: null });
-  save();
-  return productView(draft);
 }
 
 export async function setProductCover(id, imageId) {
@@ -476,8 +443,7 @@ export async function listCategoryProductPage(categoryId, { brand = '', status =
     const key = normalizeBrand(product.brand);
     if (key && !brands.has(key)) brands.set(key, product.brand.trim());
     if (brand && key !== brand) continue;
-    const state = product.expectedImageCount != null ? 'draft'
-      : product.status && category.status ? 'selling' : 'stopped';
+    const state = product.status && category.status ? 'selling' : 'stopped';
     counts.all += 1;
     counts[state] += 1;
     if (status === 'all' || status === state) matching.push(product);
@@ -488,8 +454,8 @@ export async function listCategoryProductPage(categoryId, { brand = '', status =
     total: catalog.length,
     counts,
     brands: [...brands].map(([key, label]) => ({ key, label })).sort((a, b) => a.label.localeCompare(b.label, 'vi')),
-    products: matching.slice(start, start + 10).map(({ productId, productName, brand, status, stopSellingReason, expectedImageCount }) =>
-      ({ productId, productName, brand, status, stopSellingReason, expectedImageCount })),
+    products: matching.slice(start, start + 10).map(({ productId, productName, brand, status, stopSellingReason }) =>
+      ({ productId, productName, brand, status, stopSellingReason })),
     nextPage: start + 10 < matching.length ? Number(page) + 1 : null,
   };
 }
@@ -504,7 +470,7 @@ export async function updateCategoryProductStatuses(categoryId, payload) {
   const ids = new Set(payload.productIds ?? []);
   const excluded = new Set(payload.excludedProductIds ?? []);
   const matching = db.products.filter((product) => {
-    if (product.categoryId !== categoryId || product.expectedImageCount != null) return false;
+    if (product.categoryId !== categoryId) return false;
     if (!payload.allMatching) return ids.has(product.productId);
     if (payload.brand && product.brand?.trim().toLocaleLowerCase('vi') !== payload.brand) return false;
     const state = product.status && category.status ? 'selling' : 'stopped';

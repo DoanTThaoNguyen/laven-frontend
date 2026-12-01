@@ -26,7 +26,7 @@ const MENU = [
   { to: '/admin/airlines', icon: 'bag', label: 'Hãng bay & hành lý', admin: true },
 ];
 
-export default function AdminLayout({ title, headingDetail, compactHeading, fitViewport, actions, children, chatUnread }) {
+export default function AdminLayout({ title, headingDetail, compactHeading, fitViewport, actions, children, chatUnread, backTo, backLabel, breadcrumbs }) {
   const { path } = useLocation();
   const isChatPage = path === '/admin/chat';
   const { user, isAdmin, isStaff, logout } = useAuth();
@@ -85,6 +85,15 @@ export default function AdminLayout({ title, headingDetail, compactHeading, fitV
           </div>
         </div>
         <main className="admin-content">
+          {(backTo || breadcrumbs?.length) && <nav className="admin-context-nav" aria-label="Điều hướng trang">
+            {backTo && <Link to={backTo} className="btn btn-outline btn-sm"><Icon name="chevronLeft" size={16} />{backLabel || 'Quay lại'}</Link>}
+            {breadcrumbs?.length > 0 && <ol className="admin-breadcrumbs">
+              {breadcrumbs.map((item, index) => <li key={index}>
+                {index > 0 && <span aria-hidden="true">›</span>}
+                {item.to ? <Link to={item.to}>{item.label}</Link> : <span aria-current="page">{item.label}</span>}
+              </li>)}
+            </ol>}
+          </nav>}
           <header className={`admin-page-heading${compactHeading || isChatPage ? ' admin-page-heading-compact' : ''}`}>
             <div>
               <h1>{title}</h1>

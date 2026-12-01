@@ -1,10 +1,10 @@
 // [TV1] UC19 – Quản lý biến thể (kích thước), màu sắc, tồn kho theo biến thể–màu.
 import { useRef, useState } from 'react';
-import { Link } from '../../router.jsx';
+import { Link, buildQuery } from '../../router.jsx';
 import { Icon } from '../../components/Icon.jsx';
 import { useAsync, Spinner, Empty, Field, Modal, ProductImage, ErrorBox, Badge } from '../../components/ui.jsx';
 import { getProductAdmin, saveVariant, setStock, listColors, createColor, renameColor,
-  getStaffProductVariants, getStaffProductStocks, getStaffProductImages, publishProductDraft, uploadProductImage, updateStockImage } from '../../services/productAdminService.js';
+  getStaffProductVariants, getStaffProductStocks, getStaffProductImages, uploadProductImage, updateStockImage } from '../../services/productAdminService.js';
 import { useToast } from '../../store/hooks.js';
 import { money } from '../../utils/format.js';
 import { calcSalePrice } from '../../utils/pricing.js';
@@ -250,7 +250,7 @@ function AddColorModal({ productId, variant, colors, onClose, onSave, onCreateCo
   );
 }
 
-export default function InventoryPanel({ productId: pid, onProductChanged }) {
+export default function InventoryPanel({ productId: pid, onProductChanged, returnTo }) {
   const toast = useToast();
   const colors = useAsync(() => listColors(), []);
   const prod = useAsync(async () => {
@@ -265,13 +265,8 @@ export default function InventoryPanel({ productId: pid, onProductChanged }) {
   const [modal, setModal] = useState(null);
   const [edits, setEdits] = useState({});
   const [savingStock, setSavingStock] = useState(null);
-  const [publishing, setPublishing] = useState(false);
   const p = prod.data?.productId === pid ? prod.data : null;
   const images = photos.data?.pid === pid ? photos.data.rows : [];
-  const photosReady = photos.data?.pid === pid && !photos.error;
-  const draft = p?.expectedImageCount != null;
-  const missingPhotos = draft ? p.expectedImageCount - images.filter(({ displayOrder }) => displayOrder != null).length : 0;
-  const ready = p?.variants.length && p.variants.every((variant) => variant.colors.length);
 
   async function saveStock(variantId, colorId, currentStock) {
     const key = variantId + colorId;
@@ -288,16 +283,6 @@ export default function InventoryPanel({ productId: pid, onProductChanged }) {
     finally { setSavingStock(null); }
   }
 
-  async function publish() {
-    setPublishing(true);
-    try {
-      await publishProductDraft(pid);
-      toast.success('Đã mở bán sản phẩm');
-      await Promise.all([prod.reload(), onProductChanged()]);
-    } catch (error) { toast.error(error.message); }
-    finally { setPublishing(false); }
-  }
-
   return (
     <div className="product-inventory-panel">
       {!pid ? <div className="card"><Empty icon="layers" title="Chọn một sản phẩm bên trái">để xem và cập nhật tồn kho theo kích thước – màu.</Empty></div>
@@ -307,17 +292,10 @@ export default function InventoryPanel({ productId: pid, onProductChanged }) {
               <div className="row"><div className="thumb"><ProductImage product={p} /></div>
                 <div><h3 className="mb-0">{p.displayName || `${p.brand} ${p.productName}`}</h3><div className="small muted">Tối đa {p.maxQuantityPerOrder}/biến thể–màu mỗi đơn</div></div></div>
               <div className="row wrap">
-                {draft && <Badge tone="neutral">Bản nháp</Badge>}
-                <Link to={`/admin/products/${p.productId}`} className="btn btn-outline btn-sm"><Icon name="edit" size={16} /> Sửa sản phẩm</Link>
+                <Link to={'/admin/products/' + encodeURIComponent(p.productId) + buildQuery({ returnTo })} className="btn btn-outline btn-sm"><Icon name="edit" size={16} /> Sửa sản phẩm</Link>
                 <button className="btn btn-primary btn-sm" onClick={() => setModal({ type: 'variant' })}><Icon name="plus" size={16} /> Thêm kích thước</button>
-                {draft && <button type="button" className="btn btn-success btn-sm" disabled={publishing || !ready || !photosReady || missingPhotos > 0} onClick={publish}>
-                  {publishing ? 'Đang mở bán…' : 'Mở bán'}
-                </button>}
               </div>
             </div>
-            {!ready && draft && <p className="small muted">Thêm ít nhất một kích thước và cấu hình màu, tồn kho cho từng kích thước để mở bán.</p>}
-            {missingPhotos > 0 && <p className="small muted">Bản nháp còn thiếu {missingPhotos} ảnh đã đăng ký. <Link className="link" to={`/admin/products/${p.productId}`}>Thêm ảnh trong chi tiết sản phẩm</Link></p>}
-            {draft && photos.error && <div><ErrorBox error={photos.error} /><button type="button" className="btn btn-outline btn-sm" onClick={photos.reload}>Tải lại ảnh</button></div>}
             {!p.variants.length && <div className="card"><Empty icon="layers" title="Chưa có biến thể">Thêm kích thước, sau đó thêm màu và số lượng tồn.</Empty></div>}
             {p.variants.map((v) => (
               <div key={v.variantId} className="card">

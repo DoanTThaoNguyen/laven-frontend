@@ -13,15 +13,23 @@ import { todayStr } from '../utils/format.js';
 
 const KEY = 'laven_mock_db_v1';
 
+function normalizeLegacyDrafts(db) {
+  for (const product of db.products) {
+    delete product.expectedImageCount;
+    delete product.draftRequestId;
+  }
+  return db;
+}
+
 function load() {
   try {
     const raw = localStorage.getItem(KEY);
-    if (raw) return seedCheckoutDemo(JSON.parse(raw));
+    if (raw) return normalizeLegacyDrafts(seedCheckoutDemo(JSON.parse(raw)));
   } catch { /* bỏ qua, dùng seed */ }
   const db = structuredClone(seed);
   db.carts = {};          // { [userId]: [{variantId, colorId, quantity}] }
   db.returnEvidences = [];
-  return seedCheckoutDemo(db);
+  return normalizeLegacyDrafts(seedCheckoutDemo(db));
 }
 
 export const db = load();
@@ -128,6 +136,7 @@ export function productView(product) {
   return {
     ...product,
     category,
+    categoryStatus: category?.status ?? false,
     categoryName: category?.categoryName,
     displayName: `${category?.categoryName ?? ''} ${product.brand} ${product.productName}`.trim(),
     salePrice,

@@ -9,7 +9,7 @@ import { USE_MOCK } from '../../api/http.js';
 import { parseGuiLuc } from '../../services/chatService.js';
 import { useAuth } from '../../store/hooks.js';
 import { initials } from '../../utils/format.js';
-import { Link } from '../../router.jsx';
+import { Link, buildQuery, useLocation } from '../../router.jsx';
 
 const MESSAGE_BATCH_SIZE = 10;
 
@@ -33,12 +33,13 @@ function ConversationPage({ client, cursor, onPage, onError }) {
 }
 
 export default function ChatConsolePage() {
+  const { query } = useLocation();
   const { user } = useAuth();
   const { client, error } = useChatConnection(user);
   const [pagination, setPagination] = useState(null);
   const [conversationError, setConversationError] = useState(null);
-  const [active, setActive] = useState(null);
-  const [customerSearch, setCustomerSearch] = useState('');
+  const [active, setActive] = useState(query.customer || null);
+  const [customerSearch, setCustomerSearch] = useState(query.keyword || '');
   const [loadedClient, setLoadedClient] = useState(null);
   const [displayedProgress, setDisplayedProgress] = useState(0);
   const progressRef = useRef(0);
@@ -60,14 +61,18 @@ export default function ChatConsolePage() {
   const next = current?.pages[cursors.at(-1)]?.next;
   const search = customerSearch.trim().toLocaleLowerCase('vi');
   const filteredConvs = convs?.filter(({ customer, customerId }) =>
-    [customer?.fullName, customerId].some((value) => String(value ?? '').toLocaleLowerCase('vi').includes(search)));
+    [customer?.fullName, customerId, customer?.email, customer?.phone].some((value) => String(value ?? '').toLocaleLowerCase('vi').includes(search)));
   const loadingMore = cursors.length > 1 && !current?.pages[cursors.at(-1)];
   const loadMore = () => {
     if (!next) return;
     setPagination((state) => state?.client === client && !state.cursors.includes(next)
       ? { ...state, cursors: [...state.cursors, next] } : state);
   };
-  const selectedId = convs?.some((entry) => entry.customerId === active) ? active : convs?.[0]?.customerId;
+  const targetPending = Boolean(active && convs && !convs.some((entry) => entry.customerId === active) && (next || loadingMore));
+  const selectedId = convs?.some((entry) => entry.customerId === active) ? active : targetPending ? undefined : convs?.[0]?.customerId;
+  useEffect(() => {
+    if (targetPending && next && !loadingMore && !conversationError) loadMore();
+  }, [targetPending, next, loadingMore, conversationError]);
   useEffect(() => {
     if (!search || !next || loadingMore || conversationError) return;
     setPagination((state) => state?.client === client && !state.cursors.includes(next)
@@ -170,7 +175,7 @@ export default function ChatConsolePage() {
         <section className="chat-conversations" aria-label="Hội thoại">
           <div className="card-header"><b>Hội thoại</b><span className="muted small">{convs?.length ?? '—'}</span></div>
           <div className="chat-customer-search">
-            <input id="chat-customer-search" className="input" type="search" aria-label="Tìm khách hàng" placeholder="Tên hoặc mã khách hàng"
+            <input id="chat-customer-search" className="input" type="search" aria-label="Tìm khách hàng theo tên, mã, email hoặc số điện thoại" placeholder="Tên, mã, email hoặc số điện thoại"
               value={customerSearch} onChange={(event) => setCustomerSearch(event.target.value)} />
           </div>
           <div className="chat-list">
@@ -195,7 +200,7 @@ export default function ChatConsolePage() {
             <>
               <div className="card-header">
                 <div className="row"><span className="avatar accent">{initials(customerName || '?')}</span><b>{customerName || 'Chưa có tên trong hồ sơ'}</b></div>
-                <Link to={`/admin/customers/${cur.customerId}`} className="btn btn-outline btn-sm">Xem hồ sơ</Link>
+                <Link to={'/admin/customers/' + encodeURIComponent(cur.customerId) + buildQuery({ returnTo: '/admin/chat' + buildQuery({ customer: cur.customerId, keyword: customerSearch }) })} className="btn btn-outline btn-sm">Xem hồ sơ</Link>
               </div>
               {!currentThread?.messages ? <div className="chat-body muted" role="status">Đang tải tin nhắn…</div> : (
                     <ChatThread key={cur.customerId} client={client} messages={currentThread.messages}

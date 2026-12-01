@@ -22,12 +22,10 @@ function todayProductPrefix() {
 export async function listProductsAdmin({ category, status, ...filters } = {}) {
   const todayPrefix = status === 'today' ? todayProductPrefix() : undefined;
   const products = await http.get('/api/staff/products', {
-    params: USE_MOCK ? { ...filters, category, status: status === 'draft' ? 'off' : status }
+    params: USE_MOCK ? { ...filters, category, status }
       : { ...filters, productId: todayPrefix ?? filters.productId, categoryId: category, status: status && status !== 'today' ? ['on', 'low-stock'].includes(status) : undefined, lowStock: status === 'low-stock' || undefined },
   });
   if (todayPrefix) return products.filter((product) => product.productId.startsWith(todayPrefix));
-  if (status === 'draft') return products.filter((p) => p.expectedImageCount != null);
-  if (status === 'off') return products.filter((p) => p.expectedImageCount == null);
   return products;
 }
 
@@ -42,7 +40,7 @@ export async function listProductsAdminPage({ keyword, category, status, page = 
       productIdPrefix: status === 'today' ? todayProductPrefix() : undefined,
     },
   });
-  if (comingSoon !== undefined && result.products.some((product) => product.status !== true || product.comingSoon !== comingSoon)) {
+  if (comingSoon !== undefined && result.products.some((product) => product.status !== true || product.categoryStatus !== true || product.comingSoon !== comingSoon)) {
     throw new Error('Máy chủ trả sai trạng thái sản phẩm. Hãy khởi động lại backend LAVEN rồi bấm Tải lại.');
   }
   return result;
@@ -87,20 +85,16 @@ export const renameColor = (colorId, name) => withInvalidation(
   ['staff', 'colors'], ['public', 'filter-options'], ['staff', 'stocks'],
 );
 
-const draftPath = (id) => `/api/staff/products/${encodeURIComponent(id)}`;
-export const publishProductDraft = (id) => withInvalidation(
-  http.post(draftPath(id) + '/publish'),
-  ['staff', 'products'], ['public', 'products'], ['public', 'filter-options'], ['public', 'product', id],
-);
-export const getStaffProductImages = (id) => http.get(draftPath(id) + '/images');
-export const getStaffProductVariants = (id) => http.get(draftPath(id) + '/variants');
+const productPath = (id) => `/api/staff/products/${encodeURIComponent(id)}`;
+export const getStaffProductImages = (id) => http.get(productPath(id) + '/images');
+export const getStaffProductVariants = (id) => http.get(productPath(id) + '/variants');
 export const getStaffProductStocks = (id) => http.get('/api/staff/stocks', { params: { productId: id } });
 export const saveStaffProductImage = (id, image) => withInvalidation(
-  http.post(draftPath(id) + '/images', image),
+  http.post(productPath(id) + '/images', image),
   ['public', 'product', id], ['staff', 'products'], ['public', 'products'],
 );
 export const setStaffProductCover = (id, imageId) => withInvalidation(
-  http.put(draftPath(id) + `/images/${encodeURIComponent(imageId)}/cover`),
+  http.put(productPath(id) + `/images/${encodeURIComponent(imageId)}/cover`),
   ['public', 'product', id], ['staff', 'products'], ['public', 'products'],
 );
 export const deleteStaffProductImage = (imageId) => withInvalidation(
@@ -117,7 +111,7 @@ export async function uploadProductImage(id, file, displayOrder) {
       reader.readAsDataURL(file);
     });
   }
-  const upload = await http.post(draftPath(id) + '/images/upload-signature', null, { params: { displayOrder } });
+  const upload = await http.post(productPath(id) + '/images/upload-signature', null, { params: { displayOrder } });
   const form = new FormData();
   for (const [key, value] of Object.entries({
     file, api_key: upload.apiKey, timestamp: upload.timestamp, public_id: upload.publicId, signature: upload.signature,
@@ -143,7 +137,8 @@ export const saveCategory = ({ categoryId, status, ...body }) => withInvalidatio
   categoryId
     ? http.put('/api/staff/categories/' + encodeURIComponent(categoryId), { ...body, status }, { params: { status } })
     : http.post('/api/staff/categories', body),
-  ['staff', 'categories'], ['public', 'categories'], ['public', 'products'], ['public', 'filter-options'],
+  ['staff', 'categories'], ['staff', 'category', categoryId], ['staff', 'products'],
+  ['public', 'categories'], ['public', 'products'], ['public', 'product'], ['public', 'filter-options'],
 );
 export const listShipCostsAdmin = () => http.get('/api/staff/ship-costs');
 export const updateShipCost = (id, priceShip, city) => withInvalidation(
@@ -152,11 +147,11 @@ export const updateShipCost = (id, priceShip, city) => withInvalidation(
 );
 
 export const patchStaffProduct = (id, changes) => withInvalidation(
-  http.post(draftPath(id) + '/changes', changes),
+  http.post(productPath(id) + '/changes', changes),
   ['staff', 'products'], ['public', 'products'], ['public', 'filter-options'], ['public', 'product', id],
 );
 export const clearStaffProductCover = (id) => withInvalidation(
-  http.delete(draftPath(id) + '/images/cover'),
+  http.delete(productPath(id) + '/images/cover'),
   ['public', 'product', id], ['staff', 'products'], ['public', 'products'],
 );
 export const replaceStaffProductImage = (imageId, body) => withInvalidation(

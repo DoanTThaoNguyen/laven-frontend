@@ -1,6 +1,7 @@
 // [TV2] UC30 – Quản lý khách hàng: xem, khóa (ghi lý do), mở khóa. Dữ liệu = UserResponse của backend.
 import { useState } from 'react';
-import { Link, navigate, buildQuery } from '../../router.jsx';
+import { Link, navigate, buildQuery, useLocation } from '../../router.jsx';
+import { adminReturnTo, adminReturnLabel } from '../../utils/adminNavigation.js';
 import AdminLayout from '../../layouts/AdminLayout.jsx';
 import { Icon } from '../../components/Icon.jsx';
 import { useAsync, Spinner, Empty, Badge, usePaged, Pager, ReasonModal, ConfirmModal } from '../../components/ui.jsx';
@@ -37,7 +38,7 @@ export function CustomersPage({ query }) {
               <thead><tr><th>Khách hàng</th><th>Liên hệ</th><th>Địa chỉ</th><th>Trạng thái</th></tr></thead>
               <tbody>
                 {paged.items.map((u) => (
-                  <tr key={u.userId} className="clickable" onClick={() => navigate(`/admin/customers/${u.userId}`)}>
+                  <tr key={u.userId} className="clickable" onClick={() => navigate('/admin/customers/' + encodeURIComponent(u.userId) + buildQuery({ returnTo: '/admin/customers' + buildQuery(f) }))}>
                     <td><div className="row"><span className="avatar accent">{initials(u.fullName)}</span><div><div className="bold small">{u.fullName}</div><div className="xs muted mono">{u.userId}</div></div></div></td>
                     <td className="small">{u.email}<div className="xs muted">{u.phone}</div></td>
                     <td className="small">{[u.ward, u.city].filter(Boolean).join(', ') || '—'}</td>
@@ -55,13 +56,17 @@ export function CustomersPage({ query }) {
 }
 
 export function CustomerDetailPage({ params }) {
+  const { query } = useLocation();
+  const backTo = adminReturnTo(query.returnTo, '/admin/customers');
+  const navigation = { backTo, backLabel: 'Quay lại ' + adminReturnLabel(backTo),
+    breadcrumbs: [{ label: adminReturnLabel(backTo), to: backTo }, { label: 'Hồ sơ khách hàng' }] };
   const { data: u, loading, error, reload } = useAsync(() => getCustomer(params.id), [params.id]);
   const toast = useToast();
   const [modal, setModal] = useState(null);
-  if (loading) return <AdminLayout title="Khách hàng"><Spinner /></AdminLayout>;
-  if (error || !u) return <AdminLayout title="Khách hàng"><Empty icon="users" title={error?.message || 'Không tìm thấy khách hàng'} /></AdminLayout>;
+  if (loading) return <AdminLayout title="Khách hàng" {...navigation}><Spinner /></AdminLayout>;
+  if (error || !u) return <AdminLayout title="Khách hàng" {...navigation}><Empty icon="users" title={error?.message || 'Không tìm thấy khách hàng'} /></AdminLayout>;
   return (
-    <AdminLayout title={u.fullName} actions={<Link to="/admin/customers" className="btn btn-outline btn-sm"><Icon name="chevronLeft" size={16} /> Danh sách</Link>}>
+    <AdminLayout title={u.fullName} {...navigation}>
       <div style={{ maxWidth: 420 }}>
         <div className="card">
           <div className="card-body center stack" style={{ alignItems: 'center' }}>

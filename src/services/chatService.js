@@ -6,6 +6,7 @@ export async function connectChat(user) {
     const { connectFirebaseChat } = await import('./firebaseChatService.js');
     return connectFirebaseChat(user.userId);
   }
+  const { db } = await import('../mock/store.js');
   const reader = ['STAFF', 'ADMIN'].includes(user.role) ? 'support-team' : user.userId;
   const cursorKey = (readerId, customerId) => `laven-chat-cursor:${readerId}:${customerId}`;
   const readCursor = (customerId) => localStorage.getItem(cursorKey(reader, customerId)) ?? '';
@@ -26,7 +27,12 @@ export async function connectChat(user) {
     async loadOlderMessages(customerId, before, limit) {
       return toList(read()[customerId]).filter((message) => message.id < before).slice(-limit);
     },
-    subscribeConversations: (callback, _onError, options) => subscribeConversations(callback, readCursor, options),
+    subscribeConversations: (callback, _onError, options) => subscribeConversations((rows, next) => {
+      callback(rows.map((row) => {
+        const customer = db.users.find(({ userId }) => userId === row.customerId);
+        return customer ? { ...row, customer: { fullName: customer.fullName, email: customer.email, phone: customer.phone } } : row;
+      }), next);
+    }, readCursor, options),
     markReadByStaff(customerId, messages = toList(read()[customerId])) {
       const latest = messages.reduce((id, message) => message.nguoiGuiId === customerId && message.id > id ? message.id : id, '');
       return advanceReadCursor(customerId, latest);
@@ -38,7 +44,7 @@ export async function connectChat(user) {
     },
     advanceReadCursor,
     sendMessage: (customerId, text) => sendMessage(customerId, user.userId, text,
-      user.role === 'CUSTOMER' ? { fullName: user.fullName, email: user.email } : undefined),
+      user.role === 'CUSTOMER' ? { fullName: user.fullName, email: user.email, phone: user.phone } : undefined),
     close() {},
   };
 }
@@ -83,7 +89,7 @@ export function subscribeMessages(customerId, cb, _onError, { limit } = {}) {
   return () => listeners.delete(run);
 }
 
-/** customer: { fullName, email } – truyền khi khách gửi để nhân viên thấy tên */
+/** customer: { fullName, email, phone } – hồ sơ khách gửi kèm tin nhắn mock. */
 export function sendMessage(customerId, nguoiGuiId, noiDung, customer) {
   const text = noiDung.trim();
   if (!text) return;

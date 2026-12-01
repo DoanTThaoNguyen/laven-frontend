@@ -17,6 +17,11 @@ const TABS = [
 ];
 const APPLY_TYPE = { PRODUCT: 'Giảm sản phẩm', ORDER: 'Mã giảm đơn', SHIPPING: 'Mã giảm phí ship' };
 const LOW_STOCK_THRESHOLD = 5; // cố định ở backend (StatisticsService)
+// Bảng thống kê: viền giữa các ô và căn giữa cột số.
+// Dùng style trực tiếp để thắng quy tắc chung .table th { text-align: left } (không sửa CSS dùng chung)
+const cell = { border: '1px solid var(--border)' };
+const mid = { textAlign: 'center' };
+const boxed = { border: '1px solid var(--border)' };
 const PALETTE = ['var(--navy-700)', 'var(--accent)', 'var(--success)', 'var(--info)', 'var(--warning)', 'var(--danger)', 'var(--navy-400)', 'var(--text-muted)'];
 
 const thisMonth = () => todayStr().slice(0, 7); // 'yyyy-MM'
@@ -100,7 +105,7 @@ function RevenueTab({ s, ym }) {
           {prev && <Delta cur={s.finalizedOrderCount} prev={prev.finalizedOrderCount} />}
         </Kpi>
         <Kpi icon="refresh" tone="danger" label="Tiền hoàn đã trừ" value={money(s.finalizedRefundAmount)} sub={`${pct(s.finalizedRefundAmount, gross)} tổng tiền đơn`} />
-        <Kpi icon="clock" tone="warning" label="Doanh thu tạm tính" value={money(s.provisionalRevenue)} sub={`${num(s.provisionalOrderCount)} đơn hoàn thành chưa chốt sổ`} />
+        <Kpi icon="clock" tone="warning" label="Doanh thu tạm tính" value={money(s.provisionalRevenue)} sub={`${num(s.provisionalOrderCount)} đơn hoàn thành chưa chốt sổ (tính đến hôm nay, không theo tháng)`} />
       </div>
 
       <div className="card">
@@ -118,26 +123,26 @@ function RevenueTab({ s, ym }) {
 
       <div className="grid-2">
         <div className="card">
-          <div className="card-header"><h3>Đơn hàng theo trạng thái</h3><span className="muted small">toàn hệ thống · {num(totalOrders)} đơn</span></div>
+          <div className="card-header"><h3>Đơn hàng theo trạng thái</h3><span className="muted small">đơn đặt trong {monthLabel(ym)} · {num(totalOrders)} đơn</span></div>
           <div className="card-body">
             <HBarList items={statuses.filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]).map(([k, v], i) => ({
               key: k, label: ORDER_STATUS[k]?.label || k, value: v, color: PALETTE[i % PALETTE.length],
-            }))} />
+            }))} empty={`Không có đơn đặt trong ${monthLabel(ym)}`} />
           </div>
         </div>
         <div className="card">
           <div className="card-header"><h3>Chi phí ship chiều về</h3><span className="muted small">{monthLabel(ym)}</span></div>
-          <table className="table">
-            <thead><tr><th>Loại phiếu</th><th className="right">Số phiếu</th><th className="right">Chi phí</th></tr></thead>
+          <table className="table" style={boxed}>
+            <thead><tr><th style={cell}>Loại phiếu</th><th style={{ ...cell, ...mid }}>Số phiếu</th><th style={{ ...cell, ...mid }}>Chi phí</th></tr></thead>
             <tbody>
               {returnCosts.map((r) => (
                 <tr key={r.returnType}>
-                  <td>{RETURN_TYPE[r.returnType] || r.returnType}</td>
-                  <td className="right">{num(r.recordCount)}</td>
-                  <td className="right bold">{money(r.totalReturnShippingCost)}</td>
+                  <td style={cell}>{RETURN_TYPE[r.returnType] || r.returnType}</td>
+                  <td style={{ ...cell, ...mid }}>{num(r.recordCount)}</td>
+                  <td className="bold" style={{ ...cell, ...mid }}>{money(r.totalReturnShippingCost)}</td>
                 </tr>
               ))}
-              <tr><td className="bold">Tổng</td><td className="right">{num(returnCosts.reduce((a, r) => a + r.recordCount, 0))}</td><td className="right bold">{money(returnCosts.reduce((a, r) => a + r.totalReturnShippingCost, 0))}</td></tr>
+              <tr><td className="bold" style={cell}>Tổng</td><td style={{ ...cell, ...mid }}>{num(returnCosts.reduce((a, r) => a + r.recordCount, 0))}</td><td className="bold" style={{ ...cell, ...mid }}>{money(returnCosts.reduce((a, r) => a + r.totalReturnShippingCost, 0))}</td></tr>
             </tbody>
           </table>
           <div className="stat-note">Tính mọi phiếu giao thất bại và phiếu khách trả đã gửi hàng về (đang vận chuyển / đã nhận) tạo trong tháng.</div>
@@ -157,21 +162,18 @@ function StockTab({ byCategory, list }) {
         <div className="card-header"><h3>Tồn kho theo danh mục</h3><span className="muted small">tổng {num(total)} sản phẩm trong kho</span></div>
         {!byCategory.length ? <div className="card-body"><Empty icon="box" title="Chưa có dữ liệu tồn kho" /></div> : (
           <>
-            <div className="card-body">
-              <HBarList total={total} items={byCategory.map((c, i) => ({
-                key: c.categoryId, label: c.categoryName, value: c.totalStock, text: `${num(c.totalStock)} sp`, color: PALETTE[i % PALETTE.length],
-              }))} />
-            </div>
-            <table className="table">
-              <thead><tr><th>Danh mục</th><th className="right">Tổng tồn kho</th><th className="right">Số biến thể – màu</th><th className="right">Sắp hết</th><th className="right">Đã hết</th></tr></thead>
+            {/* Chỉ dùng bảng (bỏ biểu đồ thanh trùng dữ liệu); thêm cột tỉ lệ thay cho phần trăm của biểu đồ */}
+            <table className="table" style={boxed}>
+              <thead><tr><th style={cell}>Danh mục</th><th style={{ ...cell, ...mid }}>Tổng tồn kho</th><th style={{ ...cell, ...mid }}>Tỉ lệ</th><th style={{ ...cell, ...mid }}>Số biến thể – màu</th><th style={{ ...cell, ...mid }}>Sắp hết</th><th style={{ ...cell, ...mid }}>Đã hết</th></tr></thead>
               <tbody>
                 {byCategory.map((c) => (
                   <tr key={c.categoryId}>
-                    <td className="bold">{c.categoryName}</td>
-                    <td className="right bold">{num(c.totalStock)}</td>
-                    <td className="right">{num(c.variantColorCount)}</td>
-                    <td className="right">{c.lowStockCount ? <Badge tone="warning">{num(c.lowStockCount)}</Badge> : 0}</td>
-                    <td className="right">{c.outOfStockCount ? <Badge tone="danger">{num(c.outOfStockCount)}</Badge> : 0}</td>
+                    <td className="bold" style={cell}>{c.categoryName}</td>
+                    <td className="bold" style={{ ...cell, ...mid }}>{num(c.totalStock)}</td>
+                    <td style={{ ...cell, ...mid }}>{pct(c.totalStock, total)}</td>
+                    <td style={{ ...cell, ...mid }}>{num(c.variantColorCount)}</td>
+                    <td style={{ ...cell, ...mid }}>{c.lowStockCount ? <Badge tone="warning">{num(c.lowStockCount)}</Badge> : 0}</td>
+                    <td style={{ ...cell, ...mid }}>{c.outOfStockCount ? <Badge tone="danger">{num(c.outOfStockCount)}</Badge> : 0}</td>
                   </tr>
                 ))}
               </tbody>
@@ -188,16 +190,16 @@ function StockTab({ byCategory, list }) {
       </div>
       <div className="card">
         {!list.length ? <Empty icon="layers" title="Không có biến thể nào sắp hết hàng" /> : (
-          <table className="table">
-            <thead><tr><th>Sản phẩm</th><th>Kích thước</th><th>Màu</th><th className="right">Tồn kho</th><th>Mức</th></tr></thead>
+          <table className="table" style={boxed}>
+            <thead><tr><th style={cell}>Sản phẩm</th><th style={{ ...cell, ...mid }}>Kích thước</th><th style={cell}>Màu</th><th style={{ ...cell, ...mid }}>Tồn kho</th><th style={{ ...cell, ...mid }}>Mức</th></tr></thead>
             <tbody>
               {list.map((x) => (
                 <tr key={`${x.variantId}|${x.colorId}`}>
-                  <td><Link to={`/admin/products/${x.productId}`} className="bold small">{x.productName}</Link><div className="xs muted mono">{x.variantId}</div></td>
-                  <td className="small">{x.size}</td>
-                  <td className="small"><span className="row" style={{ gap: 6 }}><span className="swatch sm" style={{ background: x.colorId }} />{x.colorName}</span></td>
-                  <td className="right bold">{num(x.stock)}</td>
-                  <td>{x.stock <= 0 ? <Badge tone="danger">Hết hàng</Badge> : x.stock <= 2 ? <Badge tone="warning">Rất ít</Badge> : <Badge tone="neutral">Sắp hết</Badge>}</td>
+                  <td style={cell}><Link to={`/admin/products/${x.productId}`} className="bold small">{x.productName}</Link><div className="xs muted mono">{x.variantId}</div></td>
+                  <td className="small" style={{ ...cell, ...mid }}>{x.size}</td>
+                  <td className="small" style={cell}><span className="row" style={{ gap: 6 }}><span className="swatch sm" style={{ background: x.colorId }} />{x.colorName}</span></td>
+                  <td className="bold" style={{ ...cell, ...mid }}>{num(x.stock)}</td>
+                  <td style={{ ...cell, ...mid }}>{x.stock <= 0 ? <Badge tone="danger">Hết hàng</Badge> : x.stock <= 2 ? <Badge tone="warning">Rất ít</Badge> : <Badge tone="neutral">Sắp hết</Badge>}</td>
                 </tr>
               ))}
             </tbody>
@@ -209,6 +211,7 @@ function StockTab({ byCategory, list }) {
 }
 
 // ======================= BÁN CHẠY =======================
+
 function BestSellerTab({ list, ym, top }) {
   const totalNet = list.reduce((a, b) => a + b.netQuantity, 0);
   const totalReturned = list.reduce((a, b) => a + b.returnedQuantity, 0);
@@ -222,19 +225,25 @@ function BestSellerTab({ list, ym, top }) {
       <div className="card">
         {!list.length ? <Empty icon="award" title={`Chưa có đơn chốt sổ trong ${monthLabel(ym)}`} /> : (
           <>
-            <div className="card-body">
-              <HBarList total={list[0].netQuantity} items={list.map((b, i) => ({ key: b.productId, label: `${i + 1}. ${b.productName}`, value: b.netQuantity, text: `${num(b.netQuantity)} sp`, color: PALETTE[i % PALETTE.length] }))} />
-            </div>
-            <table className="table">
-              <thead><tr><th>#</th><th>Sản phẩm</th><th className="right">Đã mua</th><th className="right">Khách trả</th><th className="right">Thực bán</th></tr></thead>
+            {/* Chỉ dùng bảng (bỏ biểu đồ thanh trùng dữ liệu). Cột số căn giữa, có viền giữa các ô */}
+            <table className="table" style={boxed}>
+              <thead>
+                <tr>
+                  <th style={{ ...cell, ...mid, width: 56 }}>#</th>
+                  <th style={cell}>Sản phẩm</th>
+                  <th style={{ ...cell, ...mid, width: 120 }}>Đã mua</th>
+                  <th style={{ ...cell, ...mid, width: 120 }}>Khách trả</th>
+                  <th style={{ ...cell, ...mid, width: 120 }}>Thực bán</th>
+                </tr>
+              </thead>
               <tbody>
                 {list.map((b, i) => (
                   <tr key={b.productId}>
-                    <td className="bold">{i + 1}</td>
-                    <td><Link to={`/admin/products/${b.productId}`} className="small bold">{b.productName}</Link><div className="xs muted mono">{b.productId}</div></td>
-                    <td className="right">{num(b.soldQuantity)}</td>
-                    <td className="right">{b.returnedQuantity ? <span style={{ color: 'var(--danger)' }}>−{num(b.returnedQuantity)}</span> : 0}</td>
-                    <td className="right bold">{num(b.netQuantity)}</td>
+                    <td className="bold" style={{ ...cell, ...mid }}>{i + 1}</td>
+                    <td style={cell}><Link to={`/admin/products/${b.productId}`} className="small bold">{b.productName}</Link><div className="xs muted mono">{b.productId}</div></td>
+                    <td style={{ ...cell, ...mid }}>{num(b.soldQuantity)}</td>
+                    <td style={{ ...cell, ...mid }}>{b.returnedQuantity ? <span style={{ color: 'var(--danger)' }}>{num(b.returnedQuantity)}</span> : 0}</td>
+                    <td className="bold" style={{ ...cell, ...mid }}>{num(b.netQuantity)}</td>
                   </tr>
                 ))}
               </tbody>
@@ -266,16 +275,16 @@ function PromotionTab({ p, ym }) {
       <div className="card">
         <div className="card-header"><h3>Mã được dùng nhiều nhất</h3><span className="muted small">{monthLabel(ym)}</span></div>
         {!codes.length ? <div className="card-body"><Empty icon="tag" title={`Chưa có đơn dùng mã trong ${monthLabel(ym)}`} /></div> : (
-          <table className="table">
-            <thead><tr><th>#</th><th>Mã</th><th>Loại</th><th className="right">Lượt dùng</th><th className="right">Tổng tiền giảm</th></tr></thead>
+          <table className="table" style={boxed}>
+            <thead><tr><th style={{ ...cell, ...mid, width: 56 }}>#</th><th style={cell}>Mã</th><th style={cell}>Loại</th><th style={{ ...cell, ...mid }}>Lượt dùng</th><th style={{ ...cell, ...mid }}>Tổng tiền giảm</th></tr></thead>
             <tbody>
               {codes.map((c, i) => (
                 <tr key={c.promotionId}>
-                  <td className="bold">{i + 1}</td>
-                  <td><span className="bold mono small">{c.code || '—'}</span><div className="xs muted">{c.name}</div></td>
-                  <td className="small">{APPLY_TYPE[c.applyType] || c.applyType}</td>
-                  <td className="right">{num(c.usageCount)}</td>
-                  <td className="right bold">{money(c.discountTotal)}</td>
+                  <td className="bold" style={{ ...cell, ...mid }}>{i + 1}</td>
+                  <td style={cell}><span className="bold mono small">{c.code || '—'}</span><div className="xs muted">{c.name}</div></td>
+                  <td className="small" style={cell}>{APPLY_TYPE[c.applyType] || c.applyType}</td>
+                  <td style={{ ...cell, ...mid }}>{num(c.usageCount)}</td>
+                  <td className="bold" style={{ ...cell, ...mid }}>{money(c.discountTotal)}</td>
                 </tr>
               ))}
             </tbody>

@@ -200,12 +200,12 @@ export default function ChatConsolePage() {
               {!currentThread?.messages ? <div className="chat-body muted" role="status">Đang tải tin nhắn…</div> : (
                     <ChatThread key={cur.customerId} client={client} messages={currentThread.messages}
                       customerId={cur.customerId} staffView empty="Chưa có tin nhắn"
-                      historyControls={currentThread.hasMore && (
+                      onLoadOlder={currentThread.hasMore && !currentThread.loadingOlder && !currentThread.olderError ? loadOlder : undefined}
+                      historyControls={(currentThread.loadingOlder || currentThread.olderError) && (
                         <div className="center">
-                          <button type="button" className="btn btn-ghost btn-sm" onClick={loadOlder} disabled={Boolean(currentThread.loadingOlder)}>
-                            {currentThread.loadingOlder ? 'Đang tải…' : 'Tải tin nhắn cũ hơn'}
-                          </button>
+                          {currentThread.loadingOlder && <span className="small muted" role="status">Đang tải tin nhắn cũ…</span>}
                           <ErrorBox error={currentThread.olderError} />
+                          {currentThread.olderError && <button type="button" className="btn btn-ghost btn-sm" onClick={loadOlder}>Thử lại</button>}
                         </div>
                       )} />
                 )}

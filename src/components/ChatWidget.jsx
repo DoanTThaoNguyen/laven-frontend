@@ -7,13 +7,23 @@ import { useChatConnection } from '../store/useChatConnection.js';
 import { ErrorBox } from './ui.jsx';
 import { navigate } from '../router.jsx';
 
-function MessageList({ messages, customerId, staffView, empty, historyControls, seenThrough, sending }) {
+function MessageList({ messages, customerId, staffView, empty, historyControls, onLoadOlder, seenThrough, sending }) {
   const ref = useRef(null);
   const lastLayout = useRef(null);
+  const loadingHistory = useRef(false);
   const firstId = messages[0]?.id;
   const lastId = messages.at(-1)?.id;
   const isOutgoing = ({ nguoiGuiId }) => staffView ? nguoiGuiId !== customerId : nguoiGuiId === customerId;
   const lastOutgoingId = messages.findLast(isOutgoing)?.id;
+  async function loadHistoryNearTop(body) {
+    if (!onLoadOlder || loadingHistory.current || body.scrollTop > 100) return;
+    loadingHistory.current = true;
+    try {
+      await onLoadOlder();
+    } finally {
+      loadingHistory.current = false;
+    }
+  }
   useLayoutEffect(() => {
     const body = ref.current;
     const previous = lastLayout.current;
@@ -23,9 +33,10 @@ function MessageList({ messages, customerId, staffView, empty, historyControls, 
       body.scrollTop = body.scrollHeight;
     }
     lastLayout.current = { firstId, lastId, height: body.scrollHeight };
+    if (body.scrollHeight <= body.clientHeight) void loadHistoryNearTop(body);
   });
   return (
-    <div className="chat-body" ref={ref}>
+    <div className="chat-body" ref={ref} onScroll={(event) => { void loadHistoryNearTop(event.currentTarget); }}>
       {historyControls}
       {messages.length === 0 && <div className="center muted small" style={{ margin: 'auto' }}>{empty}</div>}
       {messages.map((m, index) => {
@@ -88,7 +99,7 @@ function ChatInput({ onSend }) {
   );
 }
 
-export function ChatThread({ client, customerId, messages, staffView = false, empty, historyControls }) {
+export function ChatThread({ client, customerId, messages, staffView = false, empty, historyControls, onLoadOlder }) {
   const [receipt, setReceipt] = useState(null);
   const [sending, setSending] = useState(false);
   useEffect(() => client.subscribePeerReadCursor(customerId, (id) => {
@@ -108,7 +119,7 @@ export function ChatThread({ client, customerId, messages, staffView = false, em
   return (
     <>
       <MessageList messages={messages} customerId={customerId} staffView={staffView} empty={empty}
-        historyControls={historyControls} seenThrough={seenThrough} sending={sending} />
+        historyControls={historyControls} onLoadOlder={onLoadOlder} seenThrough={seenThrough} sending={sending} />
       <ChatInput onSend={send} />
     </>
   );

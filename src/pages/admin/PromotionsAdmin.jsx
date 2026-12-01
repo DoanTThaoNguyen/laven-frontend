@@ -10,6 +10,9 @@ import { getFilterOptions } from '../../services/productService.js';
 import { useToast } from '../../store/hooks.js';
 import { fmtDate, todayStr, APPLY_TYPE, DISCOUNT_TYPE, discountText, money } from '../../utils/format.js';
 
+// Tên hiển thị sản phẩm trong ô chọn phạm vi khuyến mãi: "Thương hiệu Tên sản phẩm"
+const productLabel = (x) => [x.brand, x.productName].filter(Boolean).join(' ') || x.productId;
+
 function PromoModal({ p, onClose, onSave }) {
   const [f, setF] = useState(p || { name: '', description: '', applyType: 'ORDER', code: '', discountType: 'PERCENT', discountValue: '', minOrderValue: 0, maxDiscountValue: 0, startDate: todayStr(), endDate: '', maxOrderUsage: '', status: true, brands: [], categoryIds: [], productIds: [] });
   const [err, setErr] = useState('');
@@ -48,11 +51,12 @@ function PromoModal({ p, onClose, onSave }) {
             <Field label="Thương hiệu"><div className="chips">{opts.data?.brands.map((b) => <button key={b} type="button" className={`chip ${f.brands.includes(b) ? 'active' : ''}`} onClick={() => toggle('brands', b)}>{b}</button>)}</div></Field>
             <Field label="Loại sản phẩm"><div className="chips">{cats.data?.map((c) => <button key={c.categoryId} type="button" className={`chip ${f.categoryIds.includes(c.categoryId) ? 'active' : ''}`} onClick={() => toggle('categoryIds', c.categoryId)}>{c.categoryName}</button>)}</div></Field>
             <Field label="Sản phẩm cụ thể">
-              <div className="chips mb-8">{f.productIds.map((id) => { const x = prods.data?.find((y) => y.productId === id); return <button key={id} type="button" className="chip active" onClick={() => toggle('productIds', id)}>{x ? `${x.brand} ${x.productName}` : id} <Icon name="x" size={12} /></button>; })}</div>
+              <div className="chips mb-8">{f.productIds.map((id) => { const x = prods.data?.find((y) => y.productId === id); return <button key={id} type="button" className="chip active" onClick={() => toggle('productIds', id)}>{x ? productLabel(x) : id} <Icon name="x" size={12} /></button>; })}</div>
               <input className="input input-sm" placeholder="Gõ để tìm và thêm sản phẩm…" value={pq} onChange={(e) => setPq(e.target.value)} />
               {pq && <div className="card mt-8" style={{ maxHeight: 160, overflow: 'auto' }}>
-                {prods.data?.filter((x) => x.displayName.toLowerCase().includes(pq.toLowerCase()) && !f.productIds.includes(x.productId)).slice(0, 8).map((x) => (
-                  <div key={x.productId} className="chat-list-item" style={{ padding: '8px 12px' }} onClick={() => { toggle('productIds', x.productId); setPq(''); }}><span className="small">{x.displayName}</span></div>
+                {/* API /api/staff/products không trả displayName: tự ghép "thương hiệu + tên", tìm cả theo mã sản phẩm */}
+                {(prods.data || []).filter((x) => `${productLabel(x)} ${x.productId}`.toLowerCase().includes(pq.trim().toLowerCase()) && !f.productIds.includes(x.productId)).slice(0, 8).map((x) => (
+                  <div key={x.productId} className="chat-list-item" style={{ padding: '8px 12px' }} onClick={() => { toggle('productIds', x.productId); setPq(''); }}><span className="small">{productLabel(x)}</span> <span className="xs muted mono">{x.productId}</span></div>
                 ))}
               </div>}
             </Field>

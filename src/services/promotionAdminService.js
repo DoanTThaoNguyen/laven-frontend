@@ -17,7 +17,8 @@ export function toPromotionRequest(f) {
     code: isProduct ? null : (f.code || '').trim().toUpperCase() || null, // ORDER/SHIPPING: trống khi tạo thì backend tự sinh
     discountType: f.discountType,
     discountValue: num(f.discountValue),
-    minOrderValue: num(f.minOrderValue),
+    // PRODUCT không có ô "Giá trị đơn tối thiểu": không gửi giá trị cũ còn sót lại khi đổi loại khuyến mãi
+    minOrderValue: isProduct ? null : num(f.minOrderValue),
     maxDiscountValue: num(f.maxDiscountValue),
     startDate: f.startDate || null,
     endDate: f.endDate || null,

@@ -61,6 +61,38 @@ export default function CheckoutPage() {
   const currentQuote = quote?.request === request ? quote : null;
   const totals = currentQuote?.data;
   const ready = Boolean(totals);
+
+  // Gợi ý mã giảm nhiều nhất (backend trả trong kết quả xem trước). Ô mã nào khách chưa tự chọn
+  // thì hệ thống tự điền mã gợi ý; khách tự chọn / bỏ mã rồi thì không điền đè nữa.
+  const [touched, setTouched] = useState({ orderCode: false, shippingCode: false });
+  const suggestions = {
+    orderCode: totals?.suggestedOrderPromotion ?? null,
+    shippingCode: totals?.suggestedShippingPromotion ?? null,
+  };
+  const suggestedKey = `${suggestions.orderCode?.promotionCode ?? ''}|${suggestions.shippingCode?.promotionCode ?? ''}`;
+  useEffect(() => {
+    if (!totals) return;
+    setCodes((previous) => {
+      const next = { ...previous };
+      for (const key of ['orderCode', 'shippingCode']) {
+        if (!touched[key]) next[key] = suggestions[key]?.promotionCode ?? '';
+      }
+      return next.orderCode === previous.orderCode && next.shippingCode === previous.shippingCode ? previous : next;
+    });
+  }, [suggestedKey, Boolean(totals), touched]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Mã tự điền không còn dùng được (ví dụ khách bớt món, đơn không đạt tối thiểu) → bỏ mã đó để xem trước lại và nhận gợi ý mới
+  useEffect(() => {
+    if (!currentQuote?.error) return;
+    setCodes((previous) => {
+      const next = { ...previous };
+      for (const key of ['orderCode', 'shippingCode']) if (!touched[key]) next[key] = '';
+      return next.orderCode === previous.orderCode && next.shippingCode === previous.shippingCode ? previous : next;
+    });
+  }, [currentQuote?.error, touched]);
+  const applySuggestion = (key) => {
+    setTouched((previous) => ({ ...previous, [key]: false }));
+    setCodes((previous) => ({ ...previous, [key]: suggestions[key]?.promotionCode ?? '' }));
+  };
   // Có kết quả xem trước thì hiện đúng đơn giá backend tính (đã trừ khuyến mãi sản phẩm)
   const summaryLines = totals?.items?.map((item) => ({
     key: `${item.variantId}|${item.colorId}`, name: item.productDisplayName,
@@ -151,8 +183,10 @@ export default function CheckoutPage() {
             <CheckoutPromotions key={contextKey} promotions={promotions} context={context} codes={codes} submitting={busy}
               productTotal={totals?.productTotal ?? lines.reduce((total, line) => total + line.subtotal, 0)}
               onChecking={setCheckingCode}
+              suggestions={suggestions} touched={touched} onUseSuggestion={applySuggestion}
               onChange={(key, value) => {
                 setError(null);
+                setTouched((previous) => ({ ...previous, [key]: true }));
                 setCodes((previous) => ({ ...previous, [key]: value }));
               }} />
             <div aria-live="polite">

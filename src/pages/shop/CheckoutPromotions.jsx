@@ -16,7 +16,8 @@ async function checkCode(context, slot, code) {
   return { key: slot.key, code: promotion.promotionCode };
 }
 
-export default function CheckoutPromotions({ promotions, context, codes, onChange, onChecking, productTotal, submitting }) {
+export default function CheckoutPromotions({ promotions, context, codes, onChange, onChecking, productTotal, submitting,
+  suggestions = {}, touched = {}, onUseSuggestion }) {
   const [input, setInput] = useState('');
   const [feedback, setFeedback] = useState(null);
   const [checking, setChecking] = useState(false);
@@ -70,16 +71,29 @@ export default function CheckoutPromotions({ promotions, context, codes, onChang
       {slots.map(({ key, type, label }) => {
         const choices = eligible.filter((item) => item.applyType === type);
         const selected = codes[key];
+        const best = suggestions[key];
+        const bestCode = best?.promotionCode;
+        const isBest = (code) => code && code === bestCode;
         return (
-          <label className="field" key={key}>
-            <span className="label">{label}</span>
-            <select className="select" value={selected} disabled={checking || submitting}
+          <div className="field" key={key}>
+            <label className="label" htmlFor={`checkout-${key}`}>{label}</label>
+            <select className="select" id={`checkout-${key}`} value={selected} disabled={checking || submitting}
               onChange={(event) => { setFeedback(null); onChange(key, event.target.value); }}>
-              <option value="">{promotions.loading ? 'Đang tải mã…' : choices.length ? 'Không áp dụng mã' : 'Chưa có mã đủ điều kiện'}</option>
-              {selected && !choices.some((item) => item.code === selected) && <option value={selected}>{selected}</option>}
-              {choices.map((item) => <option key={item.code} value={item.code}>{item.code} · {discountText(item)}</option>)}
+              <option value="">{promotions.loading ? 'Đang tải mã…' : choices.length || bestCode ? 'Không áp dụng mã' : 'Chưa có mã đủ điều kiện'}</option>
+              {selected && !choices.some((item) => item.code === selected) && <option value={selected}>{selected}{isBest(selected) ? ' (giảm nhiều nhất)' : ''}</option>}
+              {bestCode && bestCode !== selected && !choices.some((item) => item.code === bestCode) && <option value={bestCode}>{bestCode} (giảm nhiều nhất)</option>}
+              {choices.map((item) => <option key={item.code} value={item.code}>{item.code} · {discountText(item)}{isBest(item.code) ? ' (giảm nhiều nhất)' : ''}</option>)}
             </select>
-          </label>
+            {best && isBest(selected) && !touched[key] && (
+              <span className="hint" role="status">Hệ thống đã chọn mã giảm nhiều nhất: {bestCode} (−{money(best.discountAmount)}). Bạn có thể đổi mã khác.</span>
+            )}
+            {best && !isBest(selected) && (
+              <span className="hint">Mã giảm nhiều nhất: <strong>{bestCode}</strong> (−{money(best.discountAmount)}).{' '}
+                <button type="button" className="link" style={{ background: 'none', border: 0, padding: 0, font: 'inherit' }}
+                  disabled={checking || submitting} onClick={() => { setFeedback(null); onUseSuggestion?.(key); }}>Dùng mã này</button>
+              </span>
+            )}
+          </div>
         );
       })}
       <div className="field">

@@ -10,6 +10,7 @@ import { parseGuiLuc } from '../../services/chatService.js';
 import { useAuth } from '../../store/hooks.js';
 import { initials } from '../../utils/format.js';
 import { Link, buildQuery, useLocation } from '../../router.jsx';
+import { getCustomer } from '../../services/customerAdminService.js';
 
 const MESSAGE_BATCH_SIZE = 10;
 
@@ -39,6 +40,8 @@ export default function ChatConsolePage() {
   const [pagination, setPagination] = useState(null);
   const [conversationError, setConversationError] = useState(null);
   const [active, setActive] = useState(query.customer || null);
+  const [targetCustomer, setTargetCustomer] = useState(null);
+  useEffect(() => { setActive(query.customer || null); }, [query.customer]);
   const [customerSearch, setCustomerSearch] = useState(query.keyword || '');
   const [loadedClient, setLoadedClient] = useState(null);
   const [displayedProgress, setDisplayedProgress] = useState(0);
@@ -68,11 +71,22 @@ export default function ChatConsolePage() {
     setPagination((state) => state?.client === client && !state.cursors.includes(next)
       ? { ...state, cursors: [...state.cursors, next] } : state);
   };
-  const targetPending = Boolean(active && convs && !convs.some((entry) => entry.customerId === active) && (next || loadingMore));
-  const selectedId = convs?.some((entry) => entry.customerId === active) ? active : targetPending ? undefined : convs?.[0]?.customerId;
+  const selectedId = active || convs?.[0]?.customerId;
+  const missingConversation = Boolean(active && convs && !convs.some((entry) => entry.customerId === active));
   useEffect(() => {
-    if (targetPending && next && !loadingMore && !conversationError) loadMore();
-  }, [targetPending, next, loadingMore, conversationError]);
+    if (!client || !missingConversation) return;
+    let live = true;
+    getCustomer(active).then((customer) => {
+      if (live) setTargetCustomer({ customerId: active, customer });
+    }).catch((error) => { if (live) setConversationError(error); });
+    const stop = client.subscribeMessages(active, (messages) => {
+      if (!live) return;
+      setPagination((state) => state?.client !== client ? state : {
+        ...state, threads: { ...state.threads, [active]: mergeRecent(state.threads[active], messages) },
+      });
+    }, (error) => { if (live) setConversationError(error); }, { limit: MESSAGE_BATCH_SIZE });
+    return () => { live = false; stop(); };
+  }, [client, active, missingConversation]);
   useEffect(() => {
     if (!search || !next || loadingMore || conversationError) return;
     setPagination((state) => state?.client === client && !state.cursors.includes(next)
@@ -81,7 +95,8 @@ export default function ChatConsolePage() {
   useEffect(() => {
     if (selectedId) setActive(selectedId);
   }, [selectedId]);
-  const cur = convs?.find((c) => c.customerId === selectedId);
+  const cur = convs?.find((c) => c.customerId === selectedId)
+    || (targetCustomer?.customerId === selectedId ? targetCustomer : null);
   const customerName = cur?.customer?.fullName?.trim();
   const currentThread = current?.threads[selectedId];
 
@@ -204,7 +219,7 @@ export default function ChatConsolePage() {
               </div>
               {!currentThread?.messages ? <div className="chat-body muted" role="status">Đang tải tin nhắn…</div> : (
                     <ChatThread key={cur.customerId} client={client} messages={currentThread.messages}
-                      customerId={cur.customerId} staffView empty="Chưa có tin nhắn"
+                      customerId={cur.customerId} staffView empty="Chưa có tin nhắn. Hãy gửi tin nhắn đầu tiên."
                       onLoadOlder={currentThread.hasMore && !currentThread.loadingOlder && !currentThread.olderError ? loadOlder : undefined}
                       historyControls={(currentThread.loadingOlder || currentThread.olderError) && (
                         <div className="center">

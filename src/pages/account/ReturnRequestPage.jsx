@@ -46,8 +46,6 @@ export default function ReturnRequestPage({ params }) {
     try {
       await createReturn(order.orderId, {
         returnReason: reason, quantities, note: form.get('note'), video, images,
-        refundBankName: form.get('refundBankName'), refundAccountNumber: form.get('refundAccountNumber'),
-        refundAccountName: form.get('refundAccountName'),
       });
       navigate(`/account/orders/${order.orderId}`);
     } catch (failure) {
@@ -90,12 +88,7 @@ export default function ReturnRequestPage({ params }) {
             <label className="field"><span className="label">Ảnh bổ sung (tùy chọn, JPG/PNG/WEBP, tối đa 5 MB mỗi ảnh)</span>
               <input name="images" type="file" accept="image/jpeg,image/png,image/webp" multiple /></label>
           </>}
-          {order.paymentMethod === 'COD' && <>
-            <label className="field"><span className="label">Ngân hàng nhận hoàn tiền</span><input className="input" name="refundBankName" required /></label>
-            <label className="field"><span className="label">Số tài khoản</span>
-              <input className="input" name="refundAccountNumber" required inputMode="numeric" pattern="\d{6,20}" title="Từ 6 đến 20 chữ số" /></label>
-            <label className="field"><span className="label">Tên chủ tài khoản</span><input className="input" name="refundAccountName" required /></label>
-          </>}
+          <p className="muted small mb-0">Sau khi yêu cầu được duyệt, LAVEN sẽ nhắn tin cho bạn. Vui lòng trả lời ngân hàng, số tài khoản và tên chủ tài khoản ngay trong khung chat để nhận hoàn tiền.</p>
           <ErrorBox error={error} />
           <button className="btn btn-primary" disabled={busy}>{busy ? 'Đang gửi…' : 'Gửi yêu cầu trả hàng'}</button>
         </form>

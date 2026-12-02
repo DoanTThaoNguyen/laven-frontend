@@ -24,18 +24,10 @@ test('missing or invalid return locations use a known admin page', () => {
   }
 });
 
-test('returning to an older chat loads its page before selecting another customer', () => {
+test('returning to an older chat keeps the requested customer outside loaded pages', () => {
   const source = readFileSync(new URL('../src/pages/admin/ChatConsolePage.jsx', import.meta.url), 'utf8');
-  const selection = source.slice(source.indexOf('  const targetPending ='),
-    source.indexOf('  useEffect(() => {\n    if (!search'));
-  const choose = new Function('convs', 'active', 'next', 'loadingMore', 'conversationError', 'loadMore', 'useEffect',
-    `${selection}\nreturn selectedId;`);
-  let loads = 0;
-  const run = (convs, next) => choose(convs, 'old-customer', next, false, null,
-    () => { loads++; }, (effect) => effect());
-  assert.equal(run([{ customerId: 'recent-customer' }], 'next-page'), undefined);
-  assert.equal(loads, 1);
-  assert.equal(run([{ customerId: 'recent-customer' }, { customerId: 'old-customer' }], null), 'old-customer');
-  assert.equal(loads, 1);
-  assert.equal(run([{ customerId: 'recent-customer' }], null), 'recent-customer');
+  const expression = source.match(/const selectedId = (.*);/)[1];
+  const choose = new Function('convs', 'active', `return ${expression};`);
+  assert.equal(choose([{ customerId: 'recent-customer' }], 'old-customer'), 'old-customer');
+  assert.equal(choose([{ customerId: 'old-customer' }], 'old-customer'), 'old-customer');
 });

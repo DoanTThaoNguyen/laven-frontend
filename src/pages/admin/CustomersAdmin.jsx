@@ -1,4 +1,5 @@
 // [TV2] UC30 – Quản lý khách hàng: xem, khóa (ghi lý do), mở khóa. Dữ liệu = UserResponse của backend.
+// Cột "Chat": mở trang Chat với khách (/admin/chat?customer=) đúng khách đó; khách đã khóa thì nút bị vô hiệu.
 import { useState } from 'react';
 import { Link, navigate, buildQuery, useLocation } from '../../router.jsx';
 import { adminReturnTo, adminReturnLabel } from '../../utils/adminNavigation.js';
@@ -35,7 +36,7 @@ export function CustomersPage({ query }) {
         {loading ? <Spinner /> : !data.length ? <Empty icon="users" title="Không có khách hàng" /> : (
           <>
             <table className="table">
-              <thead><tr><th>Khách hàng</th><th>Liên hệ</th><th>Địa chỉ</th><th>Trạng thái</th></tr></thead>
+              <thead><tr><th>Khách hàng</th><th>Liên hệ</th><th>Địa chỉ</th><th>Trạng thái</th><th>Chat</th></tr></thead>
               <tbody>
                 {paged.items.map((u) => (
                   <tr key={u.userId} className="clickable" onClick={() => navigate('/admin/customers/' + encodeURIComponent(u.userId) + buildQuery({ returnTo: '/admin/customers' + buildQuery(f) }))}>
@@ -43,6 +44,14 @@ export function CustomersPage({ query }) {
                     <td className="small">{u.email}<div className="xs muted">{u.phone}</div></td>
                     <td className="small">{[u.ward, u.city].filter(Boolean).join(', ') || '—'}</td>
                     <td><StatusOf u={u} /></td>
+                    <td onClick={(e) => e.stopPropagation()}>
+                      {/* chặn ở ô: bấm nút (kể cả nút bị vô hiệu) không mở trang hồ sơ khách như khi bấm vào dòng */}
+                      <button type="button" className="btn btn-outline btn-sm" disabled={!u.status}
+                        title={u.status ? 'Mở hộp thoại chat với khách này' : 'Tài khoản đã khóa, không thể nhắn tin'}
+                        onClick={() => { navigate('/admin/chat' + buildQuery({ customer: u.userId })); }}>
+                        <Icon name="chat" size={16} /> Nhắn tin
+                      </button>
+                    </td>
                   </tr>
                 ))}
               </tbody>

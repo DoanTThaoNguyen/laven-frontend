@@ -32,11 +32,8 @@ export async function getMyOrder(id) {
 
 export const cancelOrder = (id, reason) => http.post(orderPath(id) + '/cancel', null, { params: { reason } });
 
-// Trang VietQR (TV1) đọc các tên bankId, accountNo, content, qrUrl
-export async function getPaymentQr(id) {
-  const qr = await http.get(orderPath(id) + '/payment-qr');
-  return { ...qr, bankId: qr.bankName, accountNo: qr.bankAccount, content: qr.transferContent, qrUrl: qr.qrCodeUrl };
-}
+/** PaymentQrResponse: bankId, bankName, bankAccount, accountName, amount, transferContent, qrCodeUrl, paymentStatus */
+export const getPaymentQr = (id) => http.get(orderPath(id) + '/payment-qr');
 export const notifyPayment = (id) => http.post(orderPath(id) + '/payment-notify');
 
 /** Yêu cầu trả hàng – multipart vì có video/ảnh. quantities: { 'variantId|colorId': số lượng } */

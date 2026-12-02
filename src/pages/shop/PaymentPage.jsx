@@ -137,10 +137,10 @@ export default function PaymentPage({ params }) {
             style={{ gap: 32, alignItems: "center" }}
           >
             <div className="center">
-              {qr.data.qrUrl ? (
+              {qr.data.qrCodeUrl ? (
                 <div className="qr-box">
                   <img
-                    src={qr.data.qrUrl}
+                    src={qr.data.qrCodeUrl}
                     alt="Mã VietQR của đơn hàng"
                     width="232"
                     height="232"
@@ -165,10 +165,10 @@ export default function PaymentPage({ params }) {
             <div className="stack">
               {[
                 ["Ngân hàng", qr.data.bankId],
-                ["Số tài khoản", qr.data.accountNo],
+                ["Số tài khoản", qr.data.bankAccount],
                 ["Chủ tài khoản", qr.data.accountName],
                 ["Số tiền", money(qr.data.amount), String(qr.data.amount)],
-                ["Nội dung", qr.data.content, qr.data.content],
+                ["Nội dung", qr.data.transferContent, qr.data.transferContent],
               ].map(([k, v, c]) => (
                 <div
                   key={k}

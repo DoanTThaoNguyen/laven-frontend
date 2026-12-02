@@ -180,7 +180,7 @@ export async function getPaymentQr(orderId) {
   const o = byId.order(orderId);
   if (!o) fail(404, 'Không tìm thấy đơn hàng');
   // Backend thật trả link VietQR: https://img.vietqr.io/image/{BANK}-{ACC}-compact2.png?amount=&addInfo=
-  return { bankId: 'MB', accountNo: '0000 0000 0000', accountName: 'CONG TY LAVEN', amount: o.totalAmount, content: o.orderId, qrUrl: null };
+  return { orderId: o.orderId, bankId: 'MB', bankName: 'MB Bank', bankAccount: '0000 0000 0000', accountName: 'CONG TY LAVEN', amount: o.totalAmount, transferContent: o.orderId, qrCodeUrl: null, paymentStatus: o.paymentStatus };
 }
 
 /** POST /api/customer/orders/{id}/payment-notify  – PENDING/FAILED → WAITING */

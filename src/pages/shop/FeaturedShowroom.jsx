@@ -30,7 +30,7 @@ export default function FeaturedShowroom() {
                     {product.discount > 0 && <div className="featured-price-before">
                       <del>{money(product.salePrice)}</del> <span>−{Math.round(product.discount * 100 / product.salePrice)}%</span>
                     </div>}
-                    {product.soldCount != null && <span className="featured-sold">Đã bán: {product.soldCount.toLocaleString('vi-VN')} sản phẩm</span>}
+                    {product.purchaseCount != null && <span className="featured-sold">Đã bán: {product.purchaseCount.toLocaleString('vi-VN')} sản phẩm</span>}
                     <span className="featured-cta">Xem sản phẩm <Icon name="chevronRight" size={16} /></span>
                   </div>
                   <div className="featured-tile-image" aria-hidden="true">

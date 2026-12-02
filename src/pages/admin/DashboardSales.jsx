@@ -61,8 +61,7 @@ export function TrendingProductsCard({ refreshKey }) {
       <div className="card-header"><h3 id="dashboard-trending-title">Top 5 sản phẩm thịnh hành</h3></div>
       <div className="card-body">
         <p className="muted small" id="dashboard-trending-formula">
-          Điểm 7 ngày = lượt xem × 1 + lượt thêm giỏ × 2 + số đơn mua thành công × 5.
-          Mỗi đơn đã hoàn tất được tính một lần cho từng sản phẩm.
+          Điểm 7 ngày = lượt xem × 1 + lượt thêm giỏ × 2 + số cái mua thành công × 5.
         </p>
         {trending.loading ? <div role="status" aria-label="Đang tải sản phẩm thịnh hành"><Spinner /></div> : trending.error ? (
           <div className="stack-sm"><ErrorBox error={trending.error} /><button type="button" className="btn btn-outline btn-sm" onClick={trending.reload}>Tải lại thịnh hành</button></div>
